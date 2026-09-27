@@ -44,6 +44,7 @@ properties:
           - enum:
               - spacemit,k3-gpu
               - thead,th1520-gpu
+              - zhihe,a210-gpu
           - const: img,img-bxm-4-64
           - const: img,img-rogue
       - items:
@@ -126,6 +127,7 @@ allOf:
               - img,img-ge7800
               - img,img-gx6250
               - thead,th1520-gpu
+              - zhihe,a210-gpu
     then:
       properties:
         clocks:
@@ -174,6 +176,7 @@ allOf:
               - spacemit,k1-gpu
               - spacemit,k3-gpu
               - thead,th1520-gpu
+              - zhihe,a210-gpu
     then:
       properties:
         power-domains:
