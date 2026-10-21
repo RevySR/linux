@@ -9,6 +9,20 @@
 		mmc0 = &emmc;
 	};
 
+	reserved-memory {
+		ranges;
+		#address-cells = <2>;
+		#size-cells = <2>;
+
+		linux,cma {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0 0x80000000 0 0x80000000>;
+			reusable;
+			size = <0 0x10000000>;
+			linux,cma-default;
+		};
+	};
+
 	/* The loader replaces this reference capacity after DDR training. */
 	memory@80000000 {
 		device_type = "memory";
