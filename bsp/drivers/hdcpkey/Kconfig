@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0
+
+menu "Allwinner HDCP Key Drivers"
+	depends on AW_BSP
+
+config AW_HDCP_KEY
+	tristate "Allwinner HDCP Key Driver"
+	depends on RISCV_SBI
+	default n
+	help
+	  This driver provides independent platform driver for HDCP key management
+	  functionality, supporting HDCP 1.4/2.2/2.3 key processing and installation
+	  through SBI calls on RISC-V architecture.
+	  If unsure, say N.
+
+endmenu

@@ -28,11 +28,19 @@
 #define LZ4_DEFAULT_UNCOMPRESSED_CHUNK_SIZE (8 << 20)
 #define ARCHIVE_MAGICNUMBER 0x184C2102
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZ4)
+STATIC inline int unlz4(u8 *input, long in_len,
+				long (*fill)(void *, unsigned long),
+				long (*flush)(void *, unsigned long),
+				u8 *output, long *posp,
+				void (*error) (char *x))
+#else
 STATIC inline int INIT unlz4(u8 *input, long in_len,
 				long (*fill)(void *, unsigned long),
 				long (*flush)(void *, unsigned long),
 				u8 *output, long *posp,
 				void (*error) (char *x))
+#endif
 {
 	int ret = -1;
 	size_t chunksize = 0;
@@ -204,6 +212,15 @@ exit_0:
 }
 
 #ifdef PREBOOT
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZ4)
+STATIC int __decompress(unsigned char *buf, long in_len,
+			      long (*fill)(void*, unsigned long),
+			      long (*flush)(void*, unsigned long),
+			      unsigned char *output, long out_len,
+			      long *posp,
+			      void (*error)(char *x)
+	)
+#else
 STATIC int INIT __decompress(unsigned char *buf, long in_len,
 			      long (*fill)(void*, unsigned long),
 			      long (*flush)(void*, unsigned long),
@@ -211,6 +228,7 @@ STATIC int INIT __decompress(unsigned char *buf, long in_len,
 			      long *posp,
 			      void (*error)(char *x)
 	)
+#endif
 {
 	return unlz4(buf, in_len - 4, fill, flush, output, posp, error);
 }

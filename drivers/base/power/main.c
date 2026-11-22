@@ -744,10 +744,10 @@ static void dpm_noirq_resume_devices(pm_message_t state)
  */
 void dpm_resume_noirq(pm_message_t state)
 {
-	dpm_noirq_resume_devices(state);
+	aw_measure_time(dpm_noirq_resume_devices(state));
 
-	resume_device_irqs();
-	device_wakeup_disarm_wake_irqs();
+	aw_measure_time(resume_device_irqs());
+	aw_measure_time(device_wakeup_disarm_wake_irqs());
 }
 
 /**

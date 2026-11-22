@@ -2250,6 +2250,30 @@ static void fw_devlink_link_device(struct device *dev)
 
 /* Device links support end. */
 
+#if IS_ENABLED(CONFIG_DEFERRED_DEV)
+struct deferred_dev {
+	struct device *dev;
+	struct list_head node;
+};
+static DEFINE_MUTEX(deferred_dev_mutex);
+static LIST_HEAD(deferred_dev_list);
+static LIST_HEAD(deferred_dev_working_list);
+static int deferred_dev_woring;
+static DECLARE_WAIT_QUEUE_HEAD(deferred_dev_work_wq);
+#endif
+
+#if IS_ENABLED(CONFIG_DEFERRED_RUN)
+struct deferred_fn {
+	int (*fn)(void *);
+	void *arg;
+	const char *name;
+	struct list_head node;
+};
+static DEFINE_MUTEX(deferred_run_mutex);
+static LIST_HEAD(deferred_run_list);
+static DECLARE_WAIT_QUEUE_HEAD(deferred_run_work_wq);
+#endif
+
 int (*platform_notify)(struct device *dev) = NULL;
 int (*platform_notify_remove)(struct device *dev) = NULL;
 static struct kobject *dev_kobj;
@@ -3357,12 +3381,16 @@ static int device_add_class_symlinks(struct device *dev)
 	struct subsys_private *sp;
 	int error;
 
+#if defined(CONFIG_DISCARD_SYS_DEVICETREE)
+	(void)of_node;
+#else
 	if (of_node) {
 		error = sysfs_create_link(&dev->kobj, of_node_kobj(of_node), "of_node");
 		if (error)
 			dev_warn(dev, "Error %d creating of_node link\n",error);
 		/* An error here doesn't warrant bringing down the device */
 	}
+#endif
 
 	sp = class_to_subsys(dev->class);
 	if (!sp)
@@ -3400,8 +3428,10 @@ static void device_remove_class_symlinks(struct device *dev)
 {
 	struct subsys_private *sp = class_to_subsys(dev->class);
 
+#if !defined(CONFIG_DISCARD_SYS_DEVICETREE)
 	if (dev_of_node(dev))
 		sysfs_remove_link(&dev->kobj, "of_node");
+#endif
 
 	if (!sp)
 		return;
@@ -3476,6 +3506,445 @@ static int device_private_init(struct device *dev)
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_DEFERRED_DEV)
+static void deferred_dev_add(struct deferred_dev *ddev)
+{
+	int ret;
+	struct device *dev = ddev->dev;
+
+	dev_info(dev, "deferred device_add\n");
+	ret = device_add(dev);
+	if (ret)
+		dev_info(dev, "device_add failed %d\n", ret);
+
+	mutex_lock(&deferred_dev_mutex);
+	list_del_init(&ddev->node);
+	deferred_dev_woring--;
+	mutex_unlock(&deferred_dev_mutex);
+
+	wake_up_interruptible(&deferred_dev_work_wq);
+
+	kfree(ddev);
+}
+
+static void deferred_dev_work_func(struct work_struct *work)
+{
+	struct deferred_dev *ddev;
+	struct device *dev;
+
+	mutex_lock(&deferred_dev_mutex);
+	while (!list_empty(&deferred_dev_list)) {
+		ddev = list_first_entry(&deferred_dev_list, typeof(*ddev), node);
+		dev = ddev->dev;
+
+		list_del_init(&ddev->node);
+		list_add_tail(&ddev->node, &deferred_dev_working_list);
+		deferred_dev_woring++;
+
+		mutex_unlock(&deferred_dev_mutex);
+		deferred_dev_add(ddev);
+		mutex_lock(&deferred_dev_mutex);
+	}
+	mutex_unlock(&deferred_dev_mutex);
+}
+static DECLARE_WORK(deferred_dev_work, deferred_dev_work_func);
+
+static int device_deferred_add(struct device *dev)
+{
+	struct deferred_dev *ddev, *tmp;
+	int found = 0;
+
+	if (!dev->of_node)
+		return 0;
+
+	if (!of_get_property(dev->of_node, "deferred-device", NULL))
+		return 0;
+
+	mutex_lock(&deferred_dev_mutex);
+	list_for_each_entry_safe(ddev, tmp, &deferred_dev_working_list, node) {
+		if (ddev->dev != dev)
+			continue;
+		found = 1;
+		break;
+	}
+	mutex_unlock(&deferred_dev_mutex);
+
+	if (found)
+		return 0;
+
+	ddev = kzalloc(sizeof(*ddev), GFP_KERNEL);
+	if (!ddev)
+		return 0;
+
+	ddev->dev = dev;
+	INIT_LIST_HEAD(&ddev->node);
+
+	mutex_lock(&deferred_dev_mutex);
+	list_add_tail(&ddev->node, &deferred_dev_list);
+	mutex_unlock(&deferred_dev_mutex);
+	dev_info(dev, "Added to deferred device list\n");
+
+	return 1;
+}
+
+static int device_deferred_del(struct device *dev)
+{
+	struct deferred_dev *ddev, *tmp;
+	int found = 0;
+
+	if (!dev->of_node)
+		return 0;
+
+	if (!of_get_property(dev->of_node, "deferred-device", NULL))
+		return 0;
+
+	mutex_lock(&deferred_dev_mutex);
+	list_for_each_entry_safe(ddev, tmp, &deferred_dev_list, node) {
+		if (ddev->dev != dev)
+			continue;
+		found = 1;
+		list_del_init(&ddev->node);
+		break;
+	}
+	mutex_unlock(&deferred_dev_mutex);
+
+	if (found) {
+		dev_info(dev, "device_del\n");
+		kfree(ddev);
+		ddev = NULL;
+		return 1;
+	} else {
+		if (deferred_dev_woring) {
+check_again:
+			mutex_lock(&deferred_dev_mutex);
+			list_for_each_entry_safe(ddev, tmp, &deferred_dev_working_list, node) {
+				if (ddev->dev != dev)
+					continue;
+				found = 1;
+				break;
+			}
+			mutex_unlock(&deferred_dev_mutex);
+
+			if (found) {
+				wait_event_interruptible(deferred_dev_work_wq, 1);
+				goto check_again;
+			}
+		}
+		return 0;
+	}
+}
+
+int deferred_dev_add_by_name(const char *name)
+{
+	struct deferred_dev *ddev, *tmp;
+	const char *data;
+	int found = 0;
+
+	mutex_lock(&deferred_dev_mutex);
+	list_for_each_entry_safe(ddev, tmp, &deferred_dev_list, node) {
+		data = dev_name(ddev->dev);
+
+		if (!strcmp(data, name)) {
+			found = 1;
+			list_del_init(&ddev->node);
+			list_add_tail(&ddev->node, &deferred_dev_working_list);
+			break;
+		}
+	}
+	mutex_unlock(&deferred_dev_mutex);
+
+	if (found) {
+		deferred_dev_add(ddev);
+		ddev = NULL;
+	} else {
+		pr_info("can't find (%s) in deferred device list\n", name);
+		return -EINVAL;
+	}
+	return 0;
+}
+EXPORT_SYMBOL(deferred_dev_add_by_name);
+
+void flush_deferred_device(void)
+{
+	schedule_work(&deferred_dev_work);
+}
+EXPORT_SYMBOL(flush_deferred_device);
+
+void wait_for_deferred_device(void)
+{
+	flush_work(&deferred_dev_work);
+}
+EXPORT_SYMBOL(wait_for_deferred_device);
+
+#ifdef CONFIG_SYSCTL
+int deferred_device_sysctl_handler(struct ctl_table *ro_table, int write,
+			  void __user *__buffer, size_t *lenp, loff_t *ppos)
+{
+	char __user *buffer = (char __user *)__buffer;
+
+	if (write) {
+		char kbuf[64];
+		struct ctl_table table;
+		int len = *lenp > sizeof(kbuf) ? sizeof(kbuf) : *lenp;
+
+		memset(kbuf, 0, sizeof(kbuf));
+		table = *ro_table;
+		table.data = (void *)kbuf;
+		table.maxlen = sizeof(kbuf);
+		proc_dostring(&table, write, buffer, lenp, ppos);
+
+		if (kbuf[len - 1] == '\n')
+			kbuf[len - 1] = '\0';
+
+		if (!strcmp("all", kbuf)) {
+			pr_info("sync all deferred device\n");
+			flush_deferred_device();
+			wait_for_deferred_device();
+		} else if (!strcmp("flush", kbuf)) {
+			pr_info("flush all deferred device\n");
+			flush_deferred_device();
+		} else if (!strcmp("wait", kbuf)) {
+			pr_info("wait for all deferred device add\n");
+			wait_for_deferred_device();
+		} else {
+			struct deferred_dev *ddev, *tmp;
+			const char *data;
+			int found = 0;
+
+			mutex_lock(&deferred_dev_mutex);
+			list_for_each_entry_safe(ddev, tmp, &deferred_dev_list, node) {
+				data = dev_name(ddev->dev);
+
+				if (!strcmp(data, kbuf)) {
+					found = 1;
+					list_del_init(&ddev->node);
+					list_add_tail(&ddev->node, &deferred_dev_working_list);
+					break;
+				}
+			}
+			mutex_unlock(&deferred_dev_mutex);
+
+			if (found) {
+				deferred_dev_add(ddev);
+				ddev = NULL;
+			} else {
+				pr_info("can't find (%s) in deferred device list\n", kbuf);
+				return -EINVAL;
+			}
+		}
+	} else {
+		struct deferred_dev *ddev, *tmp;
+		const char *data;
+		size_t len, idx = 0;
+		loff_t pos = *ppos;
+		int ret = 0;
+		struct ctl_table table;
+
+		mutex_lock(&deferred_dev_mutex);
+		list_for_each_entry_safe(ddev, tmp, &deferred_dev_list, node) {
+			data = dev_name(ddev->dev);
+			len = strlen(data);
+
+			if (pos > len) {
+				pos -= len;
+				continue;
+			}
+			data += pos;
+			len -= pos;
+			pos = 0;
+			if (len > *lenp)
+				len = *lenp;
+
+			if (len) {
+				table = *ro_table;
+				table.data = (void *)data;
+				table.maxlen = len;
+				ret = proc_dostring(&table, 0, buffer + idx, &len, &pos);
+				idx += len;
+			}
+
+			if (idx < *lenp) {
+				char str = '\n';
+
+				len = 1;
+				table = *ro_table;
+				table.data = (void *)&str;
+				table.maxlen = len;
+				pos = 0;
+				proc_dostring(&table, 0, buffer + idx, &len, &pos);
+				idx++;
+			}
+		}
+		mutex_unlock(&deferred_dev_mutex);
+
+		*lenp = idx;
+		*ppos += idx;
+	}
+
+	return 0;
+}
+EXPORT_SYMBOL(deferred_device_sysctl_handler);
+#endif
+#else
+static int device_deferred_add(struct device *dev) { return 0; }
+static int device_deferred_del(struct device *dev) { return 0; }
+#endif /* CONFIG_DEFERRED_DEV */
+
+#if IS_ENABLED(CONFIG_DEFERRED_RUN)
+void deferred_run(int (*fn)(void *), void *arg, const char *fmt, ...)
+{
+	struct deferred_fn *run;
+	va_list vargs;
+
+	run = kzalloc(sizeof(*run), GFP_KERNEL);
+	if (!run) {
+		pr_info("alloc for deferred_run %px failed\n", fn);
+		return;
+	}
+
+	run->fn = fn;
+	run->arg = arg;
+	INIT_LIST_HEAD(&run->node);
+
+	va_start(vargs, fmt);
+	run->name = kvasprintf_const(GFP_KERNEL, fmt, vargs);
+	va_end(vargs);
+
+	mutex_lock(&deferred_run_mutex);
+	list_add_tail(&run->node, &deferred_run_list);
+	mutex_unlock(&deferred_run_mutex);
+
+	pr_info("deferred run %s\n", run->name);
+}
+
+static void deferred_run_fn(struct deferred_fn *run)
+{
+	int ret;
+
+	ret = run->fn(run->arg);
+	if (ret)
+		pr_info("deferred run %s failed, ret = %d\n", run->name, ret);
+
+	kfree_const(run->name);
+	kfree(run);
+}
+
+static void deferred_run_work_func(struct work_struct *work)
+{
+	struct deferred_fn *run;
+
+	mutex_lock(&deferred_run_mutex);
+	while (!list_empty(&deferred_run_list)) {
+		run = list_first_entry(&deferred_run_list, typeof(*run), node);
+		list_del_init(&run->node);
+
+		mutex_unlock(&deferred_run_mutex);
+		deferred_run_fn(run);
+		mutex_lock(&deferred_run_mutex);
+	}
+	mutex_unlock(&deferred_run_mutex);
+}
+static DECLARE_WORK(deferred_run_work, deferred_run_work_func);
+
+#ifdef CONFIG_SYSCTL
+int deferred_fn_sysctl_handler(struct ctl_table *ro_table, int write,
+			  void __user *__buffer, size_t *lenp, loff_t *ppos)
+{
+	char __user *buffer = (char __user *)__buffer;
+
+	if (write) {
+		char kbuf[64];
+		struct ctl_table table;
+		int len = *lenp > sizeof(kbuf) ? sizeof(kbuf) : *lenp;
+
+		memset(kbuf, 0, sizeof(kbuf));
+		table = *ro_table;
+		table.data = (void *)kbuf;
+		table.maxlen = sizeof(kbuf);
+		proc_dostring(&table, write, buffer, lenp, ppos);
+
+		if (kbuf[len - 1] == '\n')
+			kbuf[len - 1] = '\0';
+
+		if (!strcmp("1", kbuf)) {
+			pr_info("run all deferred fn\n");
+			schedule_work(&deferred_run_work);
+			flush_work(&deferred_run_work);
+		} else {
+			struct deferred_fn *run, *tmp;
+			int found = 0;
+
+			mutex_lock(&deferred_run_mutex);
+			list_for_each_entry_safe(run, tmp, &deferred_run_list, node) {
+				if (!strcmp(run->name, kbuf)) {
+					list_del_init(&run->node);
+					found = 1;
+					break;
+				}
+			}
+			mutex_unlock(&deferred_run_mutex);
+
+			if (found) {
+				deferred_run_fn(run);
+			} else {
+				pr_info("can't find (%s) in deferred run list\n", kbuf);
+				return -EINVAL;
+			}
+		}
+	} else {
+		struct deferred_fn *run, *tmp;
+		const char *data;
+		size_t len, idx = 0;
+		loff_t pos = *ppos;
+		struct ctl_table table;
+
+		mutex_lock(&deferred_run_mutex);
+		list_for_each_entry_safe(run, tmp, &deferred_run_list, node) {
+			data = run->name;
+			len = strlen(data);
+
+			if (pos > len) {
+				pos -= len;
+				continue;
+			}
+			data += pos;
+			len -= pos;
+			pos = 0;
+			if (len > *lenp)
+				len = *lenp;
+
+			if (len) {
+				table = *ro_table;
+				table.data = (void *)data;
+				table.maxlen = len;
+				proc_dostring(&table, 0, buffer + idx, &len, &pos);
+				idx += len;
+			}
+
+			if (idx < *lenp) {
+				char str = '\n';
+
+				len = 1;
+				table = *ro_table;
+				table.data = (void *)&str;
+				table.maxlen = len;
+				pos = 0;
+				proc_dostring(&table, 0, buffer + idx, &len, &pos);
+				idx++;
+			}
+		}
+		mutex_unlock(&deferred_run_mutex);
+
+		*lenp = idx;
+		*ppos += idx;
+	}
+
+	return 0;
+}
+EXPORT_SYMBOL(deferred_fn_sysctl_handler);
+#endif
+#endif /* CONFIG_DEFERRED_RUN */
+
 /**
  * device_add - add device to device hierarchy.
  * @dev: device.
@@ -3511,6 +3980,9 @@ int device_add(struct device *dev)
 	struct class_interface *class_intf;
 	int error = -EINVAL;
 	struct kobject *glue_dir = NULL;
+
+	if (device_deferred_add(dev))
+		return 0;
 
 	dev = get_device(dev);
 	if (!dev)
@@ -3771,6 +4243,9 @@ void device_del(struct device *dev)
 	struct kobject *glue_dir = NULL;
 	struct class_interface *class_intf;
 	unsigned int noio_flag;
+
+	if (device_deferred_del(dev))
+		return;
 
 	device_lock(dev);
 	kill_device(dev);

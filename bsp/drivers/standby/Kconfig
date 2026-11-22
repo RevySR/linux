@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Allwinner platform standby drivers configuration
+menu "Standby Drivers"
+	depends on AW_BSP
+
+config AW_STANDBY_PM_MSGBOX
+	tristate "Allwinner PM Message Box Driver"
+	depends on AW_BSP && PM && MAILBOX
+	default y
+	help
+	  Say y here if you want to support the PM Message Box driver.
+	  This driver provides communication functionality between CPU cores
+	  during system suspend and resume operations.
+	  When in doubt, say "Y".
+
+source "$(BSP_TOP)drivers/standby/pm_param/Kconfig"
+
+config AW_STANDBY_DEBUG
+	tristate "Allwinner Standby Debugging Driver"
+	depends on AW_BSP && PM && (ARM || ARM64)
+	default n
+	help
+	  Say y here if you want to support the standby debugging module.
+	  This module provides debugging capabilities for system suspend
+	  operations, including logging and diagnostic features.
+	  When in doubt, say "N".
+
+source "$(BSP_TOP)drivers/standby/pm_ops/Kconfig"
+
+endmenu

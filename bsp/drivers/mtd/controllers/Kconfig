@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "SPIF Controller"
+
+config SPIF_SUNXI
+	tristate "SUNXI SPIF Controller"
+	depends on AW_BSP && OF
+	help
+	  Allwinner SOC SPIF controller, present on SUNXI chips.
+
+config AW_SPIF_DELAYINIT
+	bool "SUNXI SPIF Controller Delay Init"
+	depends on SPIF_SUNXI && AW_RPMSG_NOTIFY
+	default n
+	help
+	  If you need to use spif in the heterogeneous core first and then
+	  notify spif in linux to obtain hardware resources, you can say yes
+	  to this option, spif hardware resource init will be delayed.
+
+config AW_SPIF_DELAYINIT_RPROC_NAME
+	string "SUNXI SPIF Controller Delay Init Rproc Name"
+	depends on AW_SPIF_DELAYINIT
+	default "43030000.e907_rproc"
+
+choice
+	prompt "SPI controller Flash type selection"
+	default AW_SPIF_NOR if SPIF_SUNXI
+	help
+	  Help text for the entire choice.
+
+config AW_SPIF_NOR
+        bool "SPIF controller connected to NOR Flash"
+	depends on SPIF_SUNXI && (AW_MTD_SPI_NOR_6_1 ||\
+			AW_MTD_SPI_NOR_5_15 || AW_MTD_SPI_NOR_5_4)
+	help
+	  aw fs modify for linux 5.15, such as fat
+
+config AW_SPIF_NAND
+        bool "SPIF controller connected to NAND Flash"
+	depends on SPIF_SUNXI && AW_MTD_SPINAND
+	help
+	  aw fs modify for linux 6.6, such as fat
+endchoice
+
+endmenu

@@ -3136,7 +3136,11 @@ static void __exit mmc_blk_exit(void)
 	bus_unregister(&mmc_rpmb_bus_type);
 }
 
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+core_initcall(mmc_blk_init);
+#else
 module_init(mmc_blk_init);
+#endif
 module_exit(mmc_blk_exit);
 
 MODULE_LICENSE("GPL");

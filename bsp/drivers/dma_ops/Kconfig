@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config AW_DMA_OPS_WRAPPER
+    tristate "Sunxi DMA Operations Wrapper"
+    depends on HAS_DMA
+    help
+      This driver provides a wrapper mechanism for selectively overriding
+      DMA operations (dma_map_ops members) without replacing the entire
+      structure.
+
+      It allows drivers to customize specific DMA operations (alloc, free,
+      mmap, etc.) while keeping other operations as system defaults.
+
+      Features:
+      - Selective override of DMA operations
+      - Automatic cleanup via devres mechanism
+      - No manual restore required in driver remove function
+      - Multiple set calls use the same wrapper copy
+
+      Say Y or M here if you need to customize DMA operations for
+      specific drivers (e.g., VIN, GPU drivers).
+
+      If unsure, say N.

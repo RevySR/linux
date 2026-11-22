@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config MOTOR_LIMITER
+	tristate "Projector Focus Motor Position Limiter Driver"
+	depends on AW_PINCTRL
+	help
+	  This driver provides position detection support for projector focus motor
+	  systems using GPIO-connected limit switches. It monitors the state of
+	  mechanical limit sensors and generates interrupts on state changes to
+	  precisely detect the end positions of the focus mechanism.
+
+	  Key features include:
+	  - High-speed GPIO interrupt handling for accurate position detection
+	  - Dual interface support (file I/O and sysfs) for reading limit status
+	  - Asynchronous notification (SIGIO) to user-space applications
+	  - Integration with focus motor control driver to prevent overtravel
+	  - Protection mechanisms to safeguard projection lens mechanisms
+
+	  This driver works in tandem with the Projector Focus Stepper Motor Control
+	  driver to provide complete position control and protection for projection
+	  device focus adjustment systems.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called motor-limiter.

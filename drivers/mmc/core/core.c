@@ -70,6 +70,10 @@ static int mmc_schedule_delayed_work(struct delayed_work *work,
 	 * executed simultaneously. Second, the queue becomes frozen when
 	 * userspace becomes frozen during system PM.
 	 */
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+	if (!delay)
+		return queue_delayed_work(system_highpri_wq, work, delay);
+#endif
 	return queue_delayed_work(system_freezable_wq, work, delay);
 }
 
@@ -2354,7 +2358,11 @@ static void __exit mmc_exit(void)
 	mmc_unregister_bus();
 }
 
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+core_initcall(mmc_init);
+#else
 subsys_initcall(mmc_init);
+#endif
 module_exit(mmc_exit);
 
 MODULE_LICENSE("GPL");

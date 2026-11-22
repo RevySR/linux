@@ -176,4 +176,16 @@ config COREDUMP
 	  certainly want to say Y here. Not necessary on systems that never
 	  need debugging or only ever run flawless code.
 
+config SUPPORT_COREDUMP_VFAT
+	bool "Enable core dump to VFAT filesystem support"
+	default y
+	depends on COREDUMP
+	help
+	  Kernel default don't dump core if the filesystem changed owner or mode
+	  of the file during file creation. This is an issue when a process dumps
+	  core while its cwd is e.g. on a vfat filesystem.
+
+	  To allow core dumps even if the filesystem changed owner or mode,
+	  we can disable this check.
+
 endmenu

@@ -484,4 +484,8 @@ static int __init rtc_init(void)
 	rtc_dev_init();
 	return 0;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+core_initcall(rtc_init);
+#else
 subsys_initcall(rtc_init);
+#endif

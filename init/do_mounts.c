@@ -24,6 +24,9 @@
 #include <linux/nfs_fs_sb.h>
 #include <linux/nfs_mount.h>
 #include <linux/raid/detect.h>
+#if IS_ENABLED(CONFIG_AW_AMP_ROOTFS)
+#include <linux/aw_amp_rootfs.h>
+#endif
 #include <uapi/linux/mount.h>
 
 #include "do_mounts.h"
@@ -474,7 +477,8 @@ void __init prepare_namespace(void)
 	 * For example, it is not atypical to wait 5 seconds here
 	 * for the touchpad of a laptop to initialize.
 	 */
-	wait_for_device_probe();
+	aw_printf("start wait_for_device_probe\n");
+	aw_measure_time(wait_for_device_probe());
 
 	md_run_setup();
 
@@ -486,7 +490,11 @@ void __init prepare_namespace(void)
 
 	if (root_wait)
 		wait_for_root(saved_root_name);
-	mount_root(saved_root_name);
+	aw_measure_time(mount_root(saved_root_name));
+
+#if IS_ENABLED(CONFIG_AW_AMP_ROOTFS)
+	sunxi_amp_rootfs_parse_content();
+#endif /* CONFIG_AW_AMP_ROOTFS */
 out:
 	devtmpfs_mount();
 	init_mount(".", "/", NULL, MS_MOVE, NULL);

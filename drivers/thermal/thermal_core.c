@@ -1592,4 +1592,9 @@ error:
 	mutex_destroy(&thermal_governor_lock);
 	return result;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+subsys_initcall(thermal_init);
+#else
 postcore_initcall(thermal_init);
+#endif
+

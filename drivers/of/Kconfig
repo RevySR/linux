@@ -102,4 +102,8 @@ config OF_OVERLAY
 config OF_NUMA
 	bool
 
+config DISCARD_SYS_DEVICETREE
+	bool "Discard Device Tree Sysfs"
+	default n
+
 endif # OF

@@ -1383,7 +1383,9 @@ static int rproc_fw_boot(struct rproc *rproc, const struct firmware *fw)
 	if (ret)
 		return ret;
 
+#if !IS_ENABLED(CONFIG_AW_REMOTEPROC_IGNORE_KERNEL_REQUEST_FW)
 	dev_info(dev, "Booting fw image %s, size %zd\n", name, fw->size);
+#endif
 
 	/*
 	 * if enabling an IOMMU isn't relevant for this rproc, this is
@@ -1943,12 +1945,14 @@ int rproc_boot(struct rproc *rproc)
 	} else {
 		dev_info(dev, "powering up %s\n", rproc->name);
 
+#if !IS_ENABLED(CONFIG_AW_REMOTEPROC_IGNORE_KERNEL_REQUEST_FW)
 		/* load firmware */
 		ret = request_firmware(&firmware_p, rproc->firmware, dev);
 		if (ret < 0) {
 			dev_err(dev, "request_firmware failed: %d\n", ret);
 			goto downref_rproc;
 		}
+#endif
 
 		ret = rproc_fw_boot(rproc, firmware_p);
 
@@ -2750,7 +2754,11 @@ static int __init remoteproc_init(void)
 
 	return 0;
 }
+#if IS_ENABLED(CONFIG_AW_RPROC_FAST_BOOT)
+core_initcall(remoteproc_init);
+#else
 subsys_initcall(remoteproc_init);
+#endif
 
 static void __exit remoteproc_exit(void)
 {

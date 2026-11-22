@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+
+#depends on !FAT_FS && AW_BSP && LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0)
+# SPDX-License-Identifier: GPL-2.0
+
+menu "AW FS"
+
+choice
+	prompt "AW fs version select"
+	help
+	  Help text for the entire choice.
+
+config AW_FS_5_15
+        bool "aw fs modify for linux(5.15)"
+	depends on !FAT_FS && AW_BSP
+	help
+	  aw fs modify for linux 5.15, such as fat
+
+config AW_FS_6_6
+	bool "aw fs modify for linux(6.6)"
+	depends on !FAT_FS && AW_BSP
+	help
+	  aw fs modify for linux 6.6, such as fat
+endchoice
+
+if AW_FS_5_15
+source "$(BSP_TOP)drivers/fs/linux-5.15/Kconfig"
+endif
+
+if AW_FS_6_6
+source "$(BSP_TOP)drivers/fs/linux-6.6/Kconfig"
+endif
+
+endmenu
+

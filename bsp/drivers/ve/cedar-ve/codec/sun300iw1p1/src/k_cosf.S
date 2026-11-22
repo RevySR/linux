@@ -1,0 +1,124 @@
+	.option nopic
+	.option verbatim
+	.option cmodel_medany
+	.text
+	.globl	__muldf3
+	.globl	__adddf3
+	.globl	__subdf3
+	.globl	__truncdfsf2
+	.section	.srodata.cst8,"aM",@progbits,8
+	.align	3
+.LC0:
+	.word	-49521023
+	.word	-1075838977
+	.align	3
+.LC1:
+	.word	0
+	.word	1072693248
+	.align	3
+.LC2:
+	.word	-519751102
+	.word	1067799891
+	.align	3
+.LC3:
+	.word	-521252759
+	.word	1056543554
+	.align	3
+.LC4:
+	.word	-401662425
+	.word	1062649991
+	.text
+	.align	1
+	.globl	__kernel_cosdf
+	.type	__kernel_cosdf, @function
+__kernel_cosdf:
+	addi	sp,sp,-48
+	sw	ra,44(sp)
+	sw	s0,40(sp)
+	sw	s2,36(sp)
+	addi	s0,sp,48
+	sw	s3,32(sp)
+	sw	s4,28(sp)
+	sw	s5,24(sp)
+	sw	s6,20(sp)
+	sw	s7,16(sp)
+	sw	s8,12(sp)
+	sw	s9,8(sp)
+	mv	a2,a0
+	mv	a3,a1
+	call	__muldf3
+	mv	a2,a0
+	mv	a3,a1
+	mv	s2,a0
+	mv	s3,a1
+	call	__muldf3
+	lui	a5,%hi(.LC0)
+	lw	a2,%lo(.LC0)(a5)
+	lw	a3,%lo(.LC0+4)(a5)
+	mv	s4,a0
+	mv	s5,a1
+	mv	a0,s2
+	mv	a1,s3
+	call	__muldf3
+	lui	a5,%hi(.LC1)
+	lw	a2,%lo(.LC1)(a5)
+	lw	a3,%lo(.LC1+4)(a5)
+	call	__adddf3
+	lui	a5,%hi(.LC2)
+	lw	a2,%lo(.LC2)(a5)
+	lw	a3,%lo(.LC2+4)(a5)
+	mv	s6,a0
+	mv	s7,a1
+	mv	a0,s4
+	mv	a1,s5
+	call	__muldf3
+	mv	a2,a0
+	mv	a3,a1
+	mv	a0,s6
+	mv	a1,s7
+	call	__adddf3
+	lui	a5,%hi(.LC3)
+	lw	a2,%lo(.LC3)(a5)
+	lw	a3,%lo(.LC3+4)(a5)
+	mv	s6,a0
+	mv	s7,a1
+	mv	a0,s2
+	mv	a1,s3
+	call	__muldf3
+	lui	a5,%hi(.LC4)
+	lw	a2,%lo(.LC4)(a5)
+	lw	a3,%lo(.LC4+4)(a5)
+	call	__subdf3
+	mv	a2,s4
+	mv	s8,a0
+	mv	s9,a1
+	mv	a3,s5
+	mv	a0,s2
+	mv	a1,s3
+	call	__muldf3
+	mv	a2,a0
+	mv	a3,a1
+	mv	a0,s8
+	mv	a1,s9
+	call	__muldf3
+	mv	a2,a0
+	mv	a3,a1
+	mv	a0,s6
+	mv	a1,s7
+	call	__adddf3
+	call	__truncdfsf2
+	lw	ra,44(sp)
+	lw	s0,40(sp)
+	lw	s2,36(sp)
+	lw	s3,32(sp)
+	lw	s4,28(sp)
+	lw	s5,24(sp)
+	lw	s6,20(sp)
+	lw	s7,16(sp)
+	lw	s8,12(sp)
+	lw	s9,8(sp)
+	addi	sp,sp,48
+	jr	ra
+	.size	__kernel_cosdf, .-__kernel_cosdf
+	.ident	"GCC: (2024-02-02_nds32le-linux-glibc-v5d-bbc31ec98) 10.4.0"
+	.section	.note.GNU-stack,"",@progbits

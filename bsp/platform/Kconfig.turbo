@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "Allwinner's Turbo Options"
+	depends on AW_BSP
+
+config AW_BSP_LOWMEM
+	bool "Enable low memory configuration for small memory platforms"
+	depends on AW_BSP
+	default n
+	help
+	  This option enables a low memory configuration optimized for platforms
+	  with limited RAM resources. When enabled, it reduces memory footprint
+	  by disabling certain features and optimizing memory usage patterns.
+
+	  Use this option only if your platform has very limited memory (typically
+	  less than 64MB) and you're experiencing memory pressure during boot.
+	  Note that enabling this may reduce some system functionalities.
+
+config AW_FASTBOOT_TURBO
+	bool "Enable fastboot turbo acceleration"
+	depends on ARCH_SUN300IW1 || ARCH_SUN252IW1
+	default n
+	help
+	  This option enables turbo acceleration for the fastboot process on
+	  specific Allwinner platforms. When enabled, it optimizes the boot process
+	  by parallelizing certain initialization steps and reducing unnecessary delays.
+
+	  This feature can significantly improve boot time but may increase
+	  power consumption during the boot phase.
+
+	  Enabled by default: No
+
+config AW_CORE_DUMP_MIN_REGSET
+	bool "Enable minimum register set for core dump to reduce memory usage"
+	depends on AW_BSP
+	default n
+	help
+	  This option addresses the high memory consumption issue during core
+	  dump generation. When enabled, it significantly reduces the memory
+	  footprint required to generate core dumps by limiting the register
+	  information to the minimum necessary set.
+
+	  This is particularly useful for systems with limited RAM where the
+	  default core dump generation may fail due to memory exhaustion.
+
+	  Note that enabling this will reduce the debuggability of core dumps
+	  as some register information will be omitted, but it ensures core
+	  dumps can be generated successfully on memory-constrained systems.
+
+	  Enabled by default: No
+
+config AW_KERNEL_LOWMEM_ADAPT
+	bool "Enable kernel low memory configuration for small memory platforms"
+	depends on AW_BSP
+    default n
+    help
+      This option enables a low memory configuration optimized for platforms
+      with limited RAM resources. When enabled, it reduces memory footprint
+      by disabling kernel's certain features and optimizing memory usage patterns.
+
+      Use this option only if your platform has very limited memory (typically
+      less than 64MB) and you're experiencing memory pressure during boot.
+      Note that enabling this may reduce some system functionalities.
+
+if AW_KERNEL_LOWMEM_ADAPT
+
+config ARCH_FORCE_MAX_ORDER
+    int "Maximum zone order"
+    default "8"
+    help
+      The kernel memory allocator divides physically contiguous memory
+      blocks into "zones", where each zone is a power of two number of
+      pages.  This option selects the largest power of two that the kernel
+      keeps in the memory allocator.  If you need to allocate very large
+      blocks of physically contiguous memory, then you may need to
+      increase this value.
+
+      This config option is actually maximum order plus one. For example,
+      a value of 10 means that the largest free memory block is 2^10 pages.
+endif
+endmenu

@@ -1202,7 +1202,11 @@ static void __exit videodev_exit(void)
 	unregister_chrdev_region(dev, VIDEO_NUM_DEVICES);
 }
 
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+postcore_initcall(videodev_init);
+#else
 subsys_initcall(videodev_init);
+#endif
 module_exit(videodev_exit)
 
 MODULE_AUTHOR("Alan Cox, Mauro Carvalho Chehab <mchehab@kernel.org>, Bill Dirks, Justin Schoeman, Gerd Knorr");

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Copyright (C) STMicroelectronics 2020 - All Rights Reserved
+ * Copyright (C) 2025 Allwinner Technology Co.,Ltd.
+ * Yuanjing Zhang <zhangyuanjing@allwinnertech.com>
  */
 #include <linux/device.h>
 #include <linux/kernel.h>
@@ -110,7 +112,11 @@ static int rpmsg_ns_init(void)
 
 	return ret;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+core_initcall(rpmsg_ns_init);
+#else
 postcore_initcall(rpmsg_ns_init);
+#endif
 
 static void rpmsg_ns_exit(void)
 {

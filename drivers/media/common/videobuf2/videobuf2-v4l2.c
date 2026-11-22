@@ -507,7 +507,7 @@ static void __fill_v4l2_buffer(struct vb2_buffer *vb, void *pb)
 	v4l2_buffer_set_timestamp(b, vb->timestamp);
 	b->timecode = vbuf->timecode;
 	b->sequence = vbuf->sequence;
-	b->reserved2 = 0;
+	b->reserved2 = vbuf->exp_time;
 	b->request_fd = 0;
 
 	if (q->is_multiplanar) {

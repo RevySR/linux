@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Allwinner fastboot services
+#
+
+config AW_FASTBOOT_INFO
+	bool "Fastboot info driver for parameter transfer from boot0"
+	depends on AW_BSP
+	default n
+	help
+	  Allwinner fastboot info driver for handling parameters transferred from boot0.
+	  This driver provides functionality to access and process boot parameters
+	  passed from the boot0 stage during the fastboot process.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called fastboot_info.
+
+choice
+	prompt "Fastboot Info Platform Selection"
+	depends on AW_FASTBOOT_INFO
+	default AW_FASTBOOT_INFO_PLATFORM_SUN252IW1
+	help
+	  Select the platform for fastboot info driver support.
+
+config AW_FASTBOOT_INFO_PLATFORM_SUN252IW1
+	bool "sun252iw1 platform support"
+	help
+	  Enable sun252iw1 platform support for fastboot info driver.
+
+endchoice

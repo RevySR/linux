@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Generic Trusted Execution Environment Configuration
+
+menu "DRM HEAP Drivers"
+	depends on AW_BSP
+
+config AW_DRM_HEAP
+	tristate "Allwinner DRM heap drivers"
+	default n
+	depends on AW_SMC
+	select TEE
+	help
+	  This implements a interface for sunxi drm management
+
+if AW_DRM_HEAP
+
+choice
+	prompt "DRM memory allocation strategy"
+	default AW_DRM_STATIC
+	help
+	  Select memory allocation strategy for DRM heap
+
+config AW_DRM_STATIC
+	bool "Static reserved memory"
+	help
+	  Use sysconfig.fex and board.dts reserved memory allocation
+
+config AW_DRM_DYNAMIC_REGION
+	bool "Region-based dynamic allocation"
+	select CMA
+	select DMA_RESTRICTED_POOL
+	help
+	  Use region-based allocation for dynamic DRM memory management
+
+config AW_DRM_DYNAMIC_BITMAP
+	bool "Bitmap-based dynamic allocation"
+	help
+	  Use bitmap-based allocation for dynamic DRM memory management
+
+endchoice
+
+endif
+
+endmenu

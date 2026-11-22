@@ -355,21 +355,21 @@ static int suspend_prepare(suspend_state_t state)
 	if (!sleep_state_supported(state))
 		return -EPERM;
 
-	pm_prepare_console();
+	aw_measure_time(pm_prepare_console());
 
-	error = pm_notifier_call_chain_robust(PM_SUSPEND_PREPARE, PM_POST_SUSPEND);
+	aw_measure_time_ret(pm_notifier_call_chain_robust(PM_SUSPEND_PREPARE, PM_POST_SUSPEND), error);
 	if (error)
 		goto Restore;
 
 	trace_suspend_resume(TPS("freeze_processes"), 0, true);
-	error = suspend_freeze_processes();
+	aw_measure_time_ret(suspend_freeze_processes(), error);
 	trace_suspend_resume(TPS("freeze_processes"), 0, false);
 	if (!error)
 		return 0;
 
 	suspend_stats.failed_freeze++;
-	dpm_save_failed_step(SUSPEND_FREEZE);
-	pm_notifier_call_chain(PM_POST_SUSPEND);
+	aw_measure_time(dpm_save_failed_step(SUSPEND_FREEZE));
+	aw_measure_time(pm_notifier_call_chain(PM_POST_SUSPEND));
  Restore:
 	pm_restore_console();
 	return error;
@@ -398,25 +398,25 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 {
 	int error;
 
-	error = platform_suspend_prepare(state);
+	aw_measure_time_ret(platform_suspend_prepare(state), error);
 	if (error)
 		goto Platform_finish;
 
-	error = dpm_suspend_late(PMSG_SUSPEND);
+	aw_measure_time_ret(dpm_suspend_late(PMSG_SUSPEND), error);
 	if (error) {
 		pr_err("late suspend of devices failed\n");
 		goto Platform_finish;
 	}
-	error = platform_suspend_prepare_late(state);
+	aw_measure_time_ret(platform_suspend_prepare_late(state), error);
 	if (error)
 		goto Devices_early_resume;
 
-	error = dpm_suspend_noirq(PMSG_SUSPEND);
+	aw_measure_time_ret(dpm_suspend_noirq(PMSG_SUSPEND), error);
 	if (error) {
 		pr_err("noirq suspend of devices failed\n");
 		goto Platform_early_resume;
 	}
-	error = platform_suspend_prepare_noirq(state);
+	aw_measure_time_ret(platform_suspend_prepare_noirq(state), error);
 	if (error)
 		goto Platform_wake;
 
@@ -428,50 +428,50 @@ static int suspend_enter(suspend_state_t state, bool *wakeup)
 		goto Platform_wake;
 	}
 
-	error = pm_sleep_disable_secondary_cpus();
+	aw_measure_time_ret(pm_sleep_disable_secondary_cpus(), error);
 	if (error || suspend_test(TEST_CPUS))
 		goto Enable_cpus;
 
-	arch_suspend_disable_irqs();
+	aw_measure_time(arch_suspend_disable_irqs());
 	BUG_ON(!irqs_disabled());
 
 	system_state = SYSTEM_SUSPEND;
 
-	error = syscore_suspend();
+	aw_measure_time_ret(syscore_suspend(), error);
 	if (!error) {
 		*wakeup = pm_wakeup_pending();
 		if (!(suspend_test(TEST_CORE) || *wakeup)) {
 			trace_suspend_resume(TPS("machine_suspend"),
 				state, true);
-			error = suspend_ops->enter(state);
+			aw_measure_time_ret(suspend_ops->enter(state), error);
 			trace_suspend_resume(TPS("machine_suspend"),
 				state, false);
 		} else if (*wakeup) {
 			error = -EBUSY;
 		}
-		syscore_resume();
+		aw_measure_time(syscore_resume());
 	}
 
 	system_state = SYSTEM_RUNNING;
 
-	arch_suspend_enable_irqs();
+	aw_measure_time(arch_suspend_enable_irqs());
 	BUG_ON(irqs_disabled());
 
  Enable_cpus:
-	pm_sleep_enable_secondary_cpus();
+	aw_measure_time(pm_sleep_enable_secondary_cpus());
 
  Platform_wake:
-	platform_resume_noirq(state);
-	dpm_resume_noirq(PMSG_RESUME);
+	aw_measure_time(platform_resume_noirq(state));
+	aw_measure_time(dpm_resume_noirq(PMSG_RESUME));
 
  Platform_early_resume:
-	platform_resume_early(state);
+	aw_measure_time(platform_resume_early(state));
 
  Devices_early_resume:
-	dpm_resume_early(PMSG_RESUME);
+	aw_measure_time(dpm_resume_early(PMSG_RESUME));
 
  Platform_finish:
-	platform_resume_finish(state);
+	aw_measure_time(platform_resume_finish(state));
 	return error;
 }
 
@@ -490,15 +490,15 @@ int suspend_devices_and_enter(suspend_state_t state)
 	pm_suspend_target_state = state;
 
 	if (state == PM_SUSPEND_TO_IDLE)
-		pm_set_suspend_no_platform();
+		aw_measure_time(pm_set_suspend_no_platform());
 
-	error = platform_suspend_begin(state);
+	aw_measure_time_ret(platform_suspend_begin(state), error);
 	if (error)
 		goto Close;
 
-	suspend_console();
-	suspend_test_start();
-	error = dpm_suspend_start(PMSG_SUSPEND);
+	aw_measure_time(suspend_console());
+	aw_measure_time(suspend_test_start());
+	aw_measure_time_ret(dpm_suspend_start(PMSG_SUSPEND), error);
 	if (error) {
 		pr_err("Some devices failed to suspend, or early wake event detected\n");
 		goto Recover_platform;
@@ -508,19 +508,19 @@ int suspend_devices_and_enter(suspend_state_t state)
 		goto Recover_platform;
 
 	do {
-		error = suspend_enter(state, &wakeup);
+		aw_measure_time_ret(suspend_enter(state, &wakeup), error);
 	} while (!error && !wakeup && platform_suspend_again(state));
 
  Resume_devices:
 	suspend_test_start();
-	dpm_resume_end(PMSG_RESUME);
+	aw_measure_time(dpm_resume_end(PMSG_RESUME));
 	suspend_test_finish("resume devices");
 	trace_suspend_resume(TPS("resume_console"), state, true);
-	resume_console();
+	aw_measure_time(resume_console());
 	trace_suspend_resume(TPS("resume_console"), state, false);
 
  Close:
-	platform_resume_end(state);
+	aw_measure_time(platform_resume_end(state));
 	pm_suspend_target_state = PM_SUSPEND_ON;
 	return error;
 
@@ -537,9 +537,9 @@ int suspend_devices_and_enter(suspend_state_t state)
  */
 static void suspend_finish(void)
 {
-	suspend_thaw_processes();
-	pm_notifier_call_chain(PM_POST_SUSPEND);
-	pm_restore_console();
+	aw_measure_time(suspend_thaw_processes());
+	aw_measure_time(pm_notifier_call_chain(PM_POST_SUSPEND));
+	aw_measure_time(pm_restore_console());
 }
 
 /**
@@ -579,7 +579,7 @@ static int enter_state(suspend_state_t state)
 
 	pm_pr_dbg("Preparing system for sleep (%s)\n", mem_sleep_labels[state]);
 	pm_suspend_clear_flags();
-	error = suspend_prepare(state);
+	aw_measure_time_ret(suspend_prepare(state), error);
 	if (error)
 		goto Unlock;
 
@@ -589,7 +589,7 @@ static int enter_state(suspend_state_t state)
 	trace_suspend_resume(TPS("suspend_enter"), state, false);
 	pm_pr_dbg("Suspending system (%s)\n", mem_sleep_labels[state]);
 	pm_restrict_gfp_mask();
-	error = suspend_devices_and_enter(state);
+	aw_measure_time_ret(suspend_devices_and_enter(state), error);
 	pm_restore_gfp_mask();
 
  Finish:
@@ -616,7 +616,7 @@ int pm_suspend(suspend_state_t state)
 		return -EINVAL;
 
 	pr_info("suspend entry (%s)\n", mem_sleep_labels[state]);
-	error = enter_state(state);
+	aw_measure_time_ret(enter_state(state), error);
 	if (error) {
 		suspend_stats.fail++;
 		dpm_save_failed_errno(error);

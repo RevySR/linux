@@ -263,7 +263,9 @@ obj-$(CONFIG_GLOB_SELFTEST) += globtest.o
 obj-$(CONFIG_DIMLIB) += dim/
 obj-$(CONFIG_SIGNATURE) += digsig.o
 
+ifndef CONFIG_VIDEO_RT_MEDIA
 lib-$(CONFIG_CLZ_TAB) += clz_tab.o
+endif
 
 obj-$(CONFIG_GENERIC_STRNCPY_FROM_USER) += strncpy_from_user.o
 obj-$(CONFIG_GENERIC_STRNLEN_USER) += strnlen_user.o

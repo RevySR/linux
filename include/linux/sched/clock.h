@@ -14,6 +14,77 @@
  */
 extern u64 sched_clock(void);
 
+#ifdef CONFIG_FASTBOOT_PRINT_BOOTTIME
+/*
+ * Don't change this to pr_debug() because that requires
+ * CONFIG_DYNAMIC_DEBUG and we want a simple 'initcall_debug' on the
+ * kernel commandline to print this all the time at the debug level.
+ */
+#define aw_printf(fmt, args...) \
+	printk(KERN_INFO "[FASTBOOT_STUB]: " fmt, ##args)
+#define aw_measure_time(x)                                                  \
+	do {                                                                \
+		u64 t1, t2, rt1, rt2, ts;                                   \
+		t1 = sched_clock();                                         \
+		rt1 = sched_get_runtime();                                  \
+		x;                                                          \
+		ts = get_timestamp64();                                     \
+		rt2 = sched_get_runtime();                                  \
+		t2 = sched_clock();                                         \
+		aw_printf("call %s cost: %llu (%llu) us (TS 0x%llx)\n", #x, \
+			  (t2 - t1) >> 10, (rt2 - rt1) >> 10, ts);          \
+	} while (0)
+#define aw_measure_time_ret(x, ret_val)                                     \
+	do {                                                                \
+		u64 t1, t2, rt1, rt2, ts;                                   \
+		t1 = sched_clock();                                         \
+		rt1 = sched_get_runtime();                                  \
+		ret_val = (x);                                              \
+		ts = get_timestamp64();                                     \
+		rt2 = sched_get_runtime();                                  \
+		t2 = sched_clock();                                         \
+		aw_printf("call %s cost: %llu (%llu) us (TS 0x%llx)\n", #x, \
+			  (t2 - t1) >> 10, (rt2 - rt1) >> 10, ts);          \
+	} while (0)
+#define aw_measure_time_name(x, name)                                          \
+	do {                                                                   \
+		u64 t1, t2, rt1, rt2, ts;                                      \
+		t1 = sched_clock();                                            \
+		rt1 = sched_get_runtime();                                     \
+		x;                                                             \
+		ts = get_timestamp64();                                        \
+		rt2 = sched_get_runtime();                                     \
+		t2 = sched_clock();                                            \
+		aw_printf("call %s dev %s cost: %llu (%llu) us (TS 0x%llx)\n", \
+			  #x, name, (t2 - t1) >> 10, (rt2 - rt1) >> 10, ts);   \
+	} while (0)
+#ifdef FASTBOOT_PRINT_INITCALL_TIME
+#define aw_measure_initcall_time(x, fn)                                      \
+	do {                                                                 \
+		u64 t1, t2, rt1, rt2, ts;                                    \
+		t1 = sched_clock();                                          \
+		rt1 = sched_get_runtime();                                   \
+		x;                                                           \
+		ts = get_timestamp64();                                      \
+		rt2 = sched_get_runtime();                                   \
+		t2 = sched_clock();                                          \
+		aw_printf("initcall %pS cost: %llu (%llu) us (TS 0x%llx)\n", \
+			  fn, (t2 - t1) >> 10, (rt2 - rt1) >> 10, ts);       \
+	} while (0)
+#else
+#define aw_measure_initcall_time(x, fn) (x);
+#endif
+#else
+#define aw_printf(fmt, args...)
+#define aw_measure_time(x) (x);
+#define aw_measure_time_ret(x, ret_val) \
+	do {                            \
+		ret_val = (x);          \
+	} while (0)
+#define aw_measure_time_name(x, name) (x);
+#define aw_measure_initcall_time(x, fn) (x);
+#endif
+
 #if defined(CONFIG_ARCH_WANTS_NO_INSTR) || defined(CONFIG_GENERIC_SCHED_CLOCK)
 extern u64 sched_clock_noinstr(void);
 #else
@@ -28,7 +99,6 @@ static __always_inline u64 sched_clock_noinstr(void)
  */
 extern u64 running_clock(void);
 extern u64 sched_clock_cpu(int cpu);
-
 
 extern void sched_clock_init(void);
 
@@ -107,8 +177,12 @@ extern u64 local_clock(void);
 extern void enable_sched_clock_irqtime(void);
 extern void disable_sched_clock_irqtime(void);
 #else
-static inline void enable_sched_clock_irqtime(void) {}
-static inline void disable_sched_clock_irqtime(void) {}
+static inline void enable_sched_clock_irqtime(void)
+{
+}
+static inline void disable_sched_clock_irqtime(void)
+{
+}
 #endif
 
 #endif /* _LINUX_SCHED_CLOCK_H */

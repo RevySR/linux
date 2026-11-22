@@ -37,6 +37,7 @@ enum fixed_addresses {
 	FIX_TEXT_POKE1,
 	FIX_TEXT_POKE0,
 	FIX_EARLYCON_MEM_BASE,
+	FIX_EARLYTS_MEM_BASE,
 
 	__end_of_permanent_fixed_addresses,
 	/*

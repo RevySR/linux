@@ -1804,4 +1804,10 @@ static int __init init_bio(void)
 
 	return 0;
 }
+/* Support AW IPC Fastboot */
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+core_initcall(init_bio);
+#else
 subsys_initcall(init_bio);
+#endif
+

@@ -227,3 +227,12 @@ config INITRAMFS_COMPRESSION_NONE
 	  filesystem image will be present in memory simultaneously
 
 endchoice
+
+config AW_PARALLEL_RAMDISK
+	bool "Parallel decompress ramdisk"
+	default n
+
+config AW_RAMDISK_DELAYINIT_RPROC_NAME
+	string "Ramdisk Delay Init Rproc Name"
+	depends on AW_PARALLEL_RAMDISK
+	default "43030000.e907_rproc"

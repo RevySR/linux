@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Allwinner fastboot services configuration
+#
+
+menu "Fastboot Services"
+
+source "$(BSP_TOP)drivers/misc/sunxi-fastboot/fastboot_panic_dumper/Kconfig"
+source "$(BSP_TOP)drivers/misc/sunxi-fastboot/fastboot_info/Kconfig"
+
+endmenu

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0
+
+config AW_TCP8852_MOTOR
+	tristate "TCP8852 motor driver support"
+	help
+	  This driver provides support for the TCP8852 motor driver chip.
+	  The TCP8852 is a 4-channel motor driver that supports various motor types
+	  including stepper motors and DC motors. This driver allows control of
+	  motor speed, direction, and various operating modes through sysfs interfaces.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called tcp8852.

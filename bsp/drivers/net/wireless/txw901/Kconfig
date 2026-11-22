@@ -1,0 +1,9 @@
+config HGIC_WLAN_SUPPORT
+	bool "HGIC wireless Support"
+	default n
+	help
+	  This is support for hgic wireless chip.
+
+if HGIC_WLAN_SUPPORT
+source "$(BSP_TOP)drivers/net/wireless/txw901/hgic_smac/Kconfig"
+endif

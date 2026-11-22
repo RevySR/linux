@@ -1,0 +1,152 @@
+	.option nopic
+	.option verbatim
+	.option cmodel_medany
+	.text
+	.globl	__extendsfdf2
+	.globl	__muldf3
+	.globl	__adddf3
+	.globl	__subdf3
+	.globl	__fixdfsi
+	.globl	__subsf3
+	.section	.srodata.cst8,"aM",@progbits,8
+	.align	3
+.LC0:
+	.word	1841940611
+	.word	1071931184
+	.align	3
+.LC1:
+	.word	0
+	.word	1127743488
+	.align	3
+.LC2:
+	.word	1342177280
+	.word	1073291771
+	.align	3
+.LC3:
+	.word	1629119075
+	.word	1045500084
+	.text
+	.align	1
+	.globl	__ieee754_rem_pio2f
+	.type	__ieee754_rem_pio2f, @function
+__ieee754_rem_pio2f:
+	addi	sp,sp,-64
+	sw	s0,56(sp)
+	sw	s2,48(sp)
+	addi	s0,sp,64
+	li	a3,1305022464
+	sw	ra,60(sp)
+	sw	s1,52(sp)
+	sw	s4,44(sp)
+	sw	s5,40(sp)
+	sw	s6,36(sp)
+	sw	s7,32(sp)
+	bfoz	a5,a0,30,0
+	addi	a3,a3,-38
+	mv	s2,a1
+	bgt	a5,a3,.L2
+	call	__extendsfdf2
+	lui	a5,%hi(.LC0)
+	lw	a2,%lo(.LC0)(a5)
+	lw	a3,%lo(.LC0+4)(a5)
+	lui	s1,%hi(.LC1)
+	mv	s6,a0
+	mv	s7,a1
+	call	__muldf3
+	lw	a2,%lo(.LC1)(s1)
+	lw	a3,%lo(.LC1+4)(s1)
+	call	__adddf3
+	lw	a2,%lo(.LC1)(s1)
+	lw	a3,%lo(.LC1+4)(s1)
+	call	__subdf3
+	mv	s4,a0
+	mv	s5,a1
+	call	__fixdfsi
+	lui	a5,%hi(.LC2)
+	lw	a2,%lo(.LC2)(a5)
+	lw	a3,%lo(.LC2+4)(a5)
+	mv	s1,a0
+	mv	a1,s5
+	mv	a0,s4
+	call	__muldf3
+	mv	a2,a0
+	mv	a3,a1
+	mv	a0,s6
+	mv	a1,s7
+	call	__subdf3
+	lui	a5,%hi(.LC3)
+	lw	a2,%lo(.LC3)(a5)
+	lw	a3,%lo(.LC3+4)(a5)
+	mv	s6,a0
+	mv	s7,a1
+	mv	a0,s4
+	mv	a1,s5
+	call	__muldf3
+	mv	a2,a0
+	mv	a3,a1
+	mv	a0,s6
+	mv	a1,s7
+	call	__subdf3
+	sw	a0,0(s2)
+	sw	a1,4(s2)
+	.align	1
+.L1:
+	lw	ra,60(sp)
+	lw	s0,56(sp)
+	lw	s2,48(sp)
+	lw	s4,44(sp)
+	lw	s5,40(sp)
+	lw	s6,36(sp)
+	lw	s7,32(sp)
+	mv	a0,s1
+	lw	s1,52(sp)
+	addi	sp,sp,64
+	jr	ra
+	.align	1
+.L2:
+	li	a3,2139095040
+	blt	a5,a3,.L4
+	mv	a1,a0
+	call	__subsf3
+	li	s1,0
+	call	__extendsfdf2
+	sw	a0,0(s2)
+	sw	a1,4(s2)
+	j	.L1
+	.align	1
+.L4:
+	srai	a2,a5,23
+	addi	a2,a2,-150
+	mv	s4,a0
+	slli	a0,a2,23
+	sub	a0,a5,a0
+	sw	a2,-52(s0)
+	call	__extendsfdf2
+	lw	a2,-52(s0)
+	sw	a0,-48(s0)
+	sw	a1,-44(s0)
+	li	a4,0
+	li	a3,1
+	addi	a1,s0,-40
+	addi	a0,s0,-48
+	call	__kernel_rem_pio2
+	mv	s1,a0
+	bge	s4,zero,.L5
+	lw	a5,-36(s0)
+	lw	a4,-40(s0)
+	li	a3,-2147483648
+	xor	a5,a5,a3
+	neg	s1,a0
+	sw	a4,0(s2)
+	sw	a5,4(s2)
+	j	.L1
+	.align	1
+.L5:
+	lw	a4,-40(s0)
+	lw	a5,-36(s0)
+	sw	a4,0(s2)
+	sw	a5,4(s2)
+	j	.L1
+	.size	__ieee754_rem_pio2f, .-__ieee754_rem_pio2f
+	.ident	"GCC: (2024-02-02_nds32le-linux-glibc-v5d-bbc31ec98) 10.4.0"
+	.section	.note.GNU-stack,"",@progbits

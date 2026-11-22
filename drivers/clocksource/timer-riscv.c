@@ -38,7 +38,7 @@ static int riscv_clock_next_event(unsigned long delta,
 
 	csr_set(CSR_IE, IE_TIE);
 	if (static_branch_likely(&riscv_sstc_available)) {
-#if defined(CONFIG_32BIT)
+#if __riscv_xlen == 32
 		csr_write(CSR_STIMECMP, next_tval & 0xFFFFFFFF);
 		csr_write(CSR_STIMECMPH, next_tval >> 32);
 #else
@@ -70,7 +70,11 @@ static unsigned long long riscv_clocksource_rdtime(struct clocksource *cs)
 
 static u64 notrace riscv_sched_clock(void)
 {
+#ifndef CONFIG_JIFFIES_CLOCKSOURCE
 	return get_cycles64();
+#else
+	return get_timestamp64();
+#endif
 }
 
 static struct clocksource riscv_clocksource = {

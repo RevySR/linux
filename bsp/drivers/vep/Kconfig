@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0
+menu "VEP_Drivers"
+	depends on AW_BSP
+
+config AW_VEP
+	tristate "VEP Support for Allwinner SoCs"
+	default n
+	help
+	  Enable sunxi platform Video Enhance Processor
+
+config SUNXI_VEP_V100
+	bool "Support VEP V100"
+	depends on (AW_VEP)
+	default n
+	help
+	  Say Y here if you want to use VEP100.
+	  Say N here if you do NOT want to use VEP100.
+	  If unsure, say N.
+
+endmenu

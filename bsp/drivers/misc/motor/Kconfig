@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config MOTOR_CONTROL
+	tristate "Projector Focus Stepper Motor Control Driver"
+	help
+	  This driver provides GPIO-based control specifically for projector focus
+	  adjustment stepper motors. It supports precise clockwise (CW) and
+	  counter-clockwise (CCW) rotation control through phase manipulation of GPIO pins.
+
+	  Key features include:
+	  - Step-by-step motor control with configurable timing parameters
+	  - Integration with motor limiter driver to detect focus mechanism end positions
+	  - Ioctl interfaces for direct control of focus adjustment operations
+	  - Motor stall protection and anti-jamming mechanisms
+	  - Support for accurate positioning of projection lens elements
+
+	  This driver is primarily designed for use in projection devices to enable
+	  automatic or manual focus adjustment functionality.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called motor-control.

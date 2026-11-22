@@ -33,18 +33,31 @@
 
 #define GZIP_IOBUF_SIZE (16*1024)
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNGZIP)
+static long  nofill(void *buffer, unsigned long len)
+#else
 static long INIT nofill(void *buffer, unsigned long len)
+#endif
 {
 	return -1;
 }
 
 /* Included from initramfs et al code */
-static int INIT __gunzip(unsigned char *buf, long len,
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNGZIP)
+STATIC int  __gunzip(unsigned char *buf, long len,
 		       long (*fill)(void*, unsigned long),
 		       long (*flush)(void*, unsigned long),
 		       unsigned char *out_buf, long out_len,
 		       long *pos,
 		       void(*error)(char *x)) {
+#else
+STATIC int INIT __gunzip(unsigned char *buf, long len,
+		       long (*fill)(void*, unsigned long),
+		       long (*flush)(void*, unsigned long),
+		       unsigned char *out_buf, long out_len,
+		       long *pos,
+		       void(*error)(char *x)) {
+#endif
 	u8 *zbuf;
 	struct z_stream_s *strm;
 	int rc;
@@ -197,15 +210,32 @@ gunzip_nomem1:
 }
 
 #ifndef PREBOOT
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNGZIP)
+STATIC int  gunzip(unsigned char *buf, long len,
+		       long (*fill)(void*, unsigned long),
+		       long (*flush)(void*, unsigned long),
+		       unsigned char *out_buf,
+		       long *pos,
+		       void (*error)(char *x))
+#else
 STATIC int INIT gunzip(unsigned char *buf, long len,
 		       long (*fill)(void*, unsigned long),
 		       long (*flush)(void*, unsigned long),
 		       unsigned char *out_buf,
 		       long *pos,
 		       void (*error)(char *x))
+#endif
 {
 	return __gunzip(buf, len, fill, flush, out_buf, 0, pos, error);
 }
+#else
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNGZIP)
+STATIC int __decompress(unsigned char *buf, long len,
+			   long (*fill)(void*, unsigned long),
+			   long (*flush)(void*, unsigned long),
+			   unsigned char *out_buf, long out_len,
+			   long *pos,
+			   void (*error)(char *x))
 #else
 STATIC int INIT __decompress(unsigned char *buf, long len,
 			   long (*fill)(void*, unsigned long),
@@ -213,6 +243,7 @@ STATIC int INIT __decompress(unsigned char *buf, long len,
 			   unsigned char *out_buf, long out_len,
 			   long *pos,
 			   void (*error)(char *x))
+#endif
 {
 	return __gunzip(buf, len, fill, flush, out_buf, out_len, pos, error);
 }

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Allwinner GPIO 2803 Motor driver.
+#
+
+config AW_GPIO_MOTOR_2803
+  tristate "IPC Camera X/Y Axis Stepper Motor Driver"
+  depends on AW_PINCTRL
+  help
+    This driver provides support for controlling IPC camera's X-axis and Y-axis
+    stepper motors using GPIO interface. It enables precise positioning control
+    for camera pan-tilt movements, supporting both horizontal (left/right) and
+    vertical (up/down) adjustments.
+
+    Key features include:
+    - Independent X (CD) and Y (AB) axis control
+    - Configurable step count and step timing
+    - Support for blocking and non-blocking operation modes
+    - High-resolution positioning with step tracking
+    - IOCTL interface for command and status operations
+    - Position monitoring and status reporting
+
+    This driver is specifically designed for IPC camera systems that require
+    motorized pan-tilt functionality for surveillance and monitoring applications
+

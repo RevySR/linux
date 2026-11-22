@@ -1723,7 +1723,11 @@ static int __init dma_buf_init(void)
 	dma_buf_init_debugfs();
 	return 0;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+postcore_initcall(dma_buf_init);
+#else
 subsys_initcall(dma_buf_init);
+#endif
 
 static void __exit dma_buf_deinit(void)
 {

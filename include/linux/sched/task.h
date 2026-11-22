@@ -9,6 +9,13 @@
 
 #include <linux/sched.h>
 #include <linux/uaccess.h>
+#include <linux/sched/clock.h>
+
+struct task_runtime_info {
+	char comm[TASK_COMM_LEN];
+	pid_t pid;
+	u64 runtime;
+};
 
 struct task_struct;
 struct rusage;
@@ -74,6 +81,48 @@ extern void proc_caches_init(void);
 extern void fork_init(void);
 
 extern void release_task(struct task_struct * p);
+
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+extern int sched_dump_task_runtime(const char *comm, pid_t pid,
+                struct task_runtime_info *info, int max, bool clear, bool skip_zero);
+
+extern void sched_calc_runtime_diff(struct task_runtime_info *old, int max1,
+                struct task_runtime_info *new, int max2);
+
+static inline u64 sched_get_runtime(void)
+{
+    return current->runtime + (sched_clock() - current->last_exec);
+}
+
+#define aw_define_task_runtime(_name, max)          struct task_runtime_info _name[max]
+#define aw_clear_task_runtime()             sched_dump_task_runtime(NULL, 0, NULL, 0, true, false)
+#define aw_dump_task_runtime(_name, max, print) \
+        do { \
+            int i, cnt; \
+            cnt = sched_dump_task_runtime(NULL, 0, _name, max, false, true); \
+            print("self: %*.s\n", TASK_COMM_LEN, current->comm); \
+            for (i = 0; i < cnt; i++) \
+                print("%*.s %9llu us\n", TASK_COMM_LEN, _name[i].comm, _name[i].runtime / 1000); \
+        } while (0)
+
+#else
+static inline int sched_dump_task_runtime(const char *comm, pid_t pid,
+                struct task_runtime_info *info, int max, bool clear, bool skip_zero)
+{
+    return 0;
+}
+
+static inline void sched_calc_runtime_diff(struct task_runtime_info *old, int max1,
+                struct task_runtime_info *new, int max2) { }
+
+static inline u64 sched_get_runtime(void)
+{
+    return 0;
+}
+#define aw_define_task_runtime(max)
+#define aw_clear_task_runtime()
+#define aw_dump_task_runtime(max)
+#endif
 
 extern int copy_thread(struct task_struct *, const struct kernel_clone_args *);
 

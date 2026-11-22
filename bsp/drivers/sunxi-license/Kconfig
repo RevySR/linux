@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menu "License Check Driver"
+
+config SUNXI_LICENSE
+	tristate "Allwinner License Check driver"
+	default n
+	help
+	  This driver provides license check functionality for Allwinner
+	  platforms. It uses SBI ecall to communicate with OpenSBI for
+	  license verification.
+
+	  To compile this driver as a module, choose M here.
+
+	  If unsure, say N.
+
+endmenu
+

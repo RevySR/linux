@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config AW_TIGER_REGISTER
+	tristate "enable sunxi tiger register for DE/VEP debug tools"
+	default n

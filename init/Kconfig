@@ -1881,6 +1881,29 @@ config PROFILING
 	  Say Y here to enable the extended profiling support mechanisms used
 	  by profilers.
 
+config RECORD_TASK_RUNTIME
+	bool "Record task runtime"
+	default n
+
+config FASTBOOT_PRINT_BOOTTIME
+    bool "Print kernel bootup stage time"
+    depends on RECORD_TASK_RUNTIME
+    default n
+
+config FASTBOOT_PRINT_INITCALL_TIME
+    bool "Print kernel initcall time and TS"
+    depends on RECORD_TASK_RUNTIME
+    default n
+
+config FASTBOOT_PRINT_INITCALL_DEBUG
+    bool "Print kernel initcall debug really_probe_debug stage time"
+    depends on RECORD_TASK_RUNTIME
+    default n
+
+config DISCARD_BUILTIN_PARAM
+    bool "discarded builtin param to optimize bootup speed"
+    default n
+
 config RUST
 	bool "Rust support"
 	depends on HAVE_RUST

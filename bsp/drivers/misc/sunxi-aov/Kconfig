@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Allwinner AOV (Always On Video) Services
+#
+
+menu "AOV Services"
+	depends on AW_BSP
+
+config AW_AOV_SERVICES
+	bool "Pin Control Register Modifier for Always On Video"
+	depends on PRINTK
+	default n
+	help
+	  This driver provides functionality to modify pin control registers during
+	  system suspend operations for Always On Video (AOV) functionality.
+	  It allows configuring specific GPIO pins to desired states before system
+	  enters suspend mode based on device tree configuration.
+	  The driver also provides a sysfs interface to enable/disable this feature.
+
+endmenu

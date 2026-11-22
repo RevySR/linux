@@ -50,6 +50,7 @@ struct vb2_v4l2_buffer {
 	__u32			sequence;
 	__s32			request_fd;
 	bool			is_held;
+	__u32			exp_time;
 	struct vb2_plane	planes[VB2_MAX_PLANES];
 };
 

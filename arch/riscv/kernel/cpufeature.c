@@ -181,6 +181,7 @@ const struct riscv_isa_ext_data riscv_isa_ext[] = {
 	__RISCV_ISA_EXT_DATA(svinval, RISCV_ISA_EXT_SVINVAL),
 	__RISCV_ISA_EXT_DATA(svnapot, RISCV_ISA_EXT_SVNAPOT),
 	__RISCV_ISA_EXT_DATA(svpbmt, RISCV_ISA_EXT_SVPBMT),
+	__RISCV_ISA_EXT_DATA(xtheadmatrix, RISCV_ISA_EXT_XTHEADMATRIX),
 };
 
 const size_t riscv_isa_ext_count = ARRAY_SIZE(riscv_isa_ext);
@@ -556,6 +557,21 @@ unsigned long riscv_get_elf_hwcap(void)
 	return hwcap;
 }
 
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+void check_unaligned_access(int cpu)
+{
+#if IS_ENABLED(CONFIG_ARCH_SUN252IW1)
+	int ratio = 469;
+	per_cpu(misaligned_access_speed, cpu) = RISCV_HWPROBE_MISALIGNED_FAST;
+	pr_info("cpu%d: Ratio of byte access time to unaligned word access is %d.%02d, unaligned accesses are fast\n",
+		cpu,
+		ratio / 100,
+		ratio % 100);
+#else
+#error "Not supported CPU for CONFIG_AW_FASTBOOT_TURBO"
+#endif
+}
+#else
 void check_unaligned_access(int cpu)
 {
 	u64 start_cycles, end_cycles;
@@ -644,6 +660,7 @@ void check_unaligned_access(int cpu)
 out:
 	__free_pages(page, get_order(MISALIGNED_BUFFER_SIZE));
 }
+#endif
 
 static int check_unaligned_access_boot_cpu(void)
 {

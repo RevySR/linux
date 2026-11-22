@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menu "HWMON"
+
+source "$(BSP_TOP)drivers/hwmon/power/Kconfig"
+
+endmenu
+

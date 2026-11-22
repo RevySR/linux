@@ -48,7 +48,7 @@ static char *_get_cpuid(void)
 	if (cpuinfo == NULL)
 		return cpuid;
 
-	while ((read = getline(&line, &line_sz, cpuinfo)) != -1) {
+	while ((read = getline(&line, (size_t *)&line_sz, cpuinfo)) != -1) {
 		if (!strncmp(line, CPUINFO_MVEN, strlen(CPUINFO_MVEN))) {
 			mvendorid = _get_field(line);
 			if (!mvendorid)

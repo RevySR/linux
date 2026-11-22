@@ -224,6 +224,18 @@ config GENERIC_ARCH_TOPOLOGY
 	  appropriate scaling, sysfs interface for reading capacity values at
 	  runtime.
 
+config DEFERRED_DEV
+	bool "deffered-device support"
+	help
+	  Helpers to allow for deffered device add.
+	  need add property 'deferred-device;' at dts node.
+
+config DEFERRED_RUN
+	bool "deffered run"
+	help
+	  Helpers to allow for deffered run some code.
+	  need too call 'deferred_run(...)'.
+
 config GENERIC_ARCH_NUMA
 	bool
 	help

@@ -45,6 +45,15 @@ config MMC_BLOCK
 	  mount the filesystem. Almost everyone wishing MMC support
 	  should say Y or M here.
 
+config MMC_QUEUE_DEPTH
+        int "MMC queue depth"
+        depends on MMC_BLOCK
+	range 8 64
+        default 16
+        help
+          The queue depth of the mmc affects performance and memory consumption.
+          Adjust the queue depth based on actual requirements
+
 config MMC_BLOCK_MINORS
 	int "Number of minors per block device"
 	depends on MMC_BLOCK
@@ -90,3 +99,4 @@ config MMC_CRYPTO
 	  Enabling this makes it possible for the kernel to use the crypto
 	  capabilities of the MMC device (if present) to perform crypto
 	  operations on data being transferred to/from the device.
+

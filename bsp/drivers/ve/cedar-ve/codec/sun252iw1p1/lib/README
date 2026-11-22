@@ -1,0 +1,12 @@
+libgcc from Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.0.2-20250410
+
+  Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.0.2-20250410/lib/gcc/riscv64-unknown-linux-gnu/14.1.1/lib32/ilp32/libgcc.a
+
+Modify by
+
+  riscv64-unknown-linux-gnu-ar -x libgcc.a
+  rm -rf _lshrdi3.o _ashldi3.o _ashrdi3.o _ucmpdi2.o _eprintf.o libgcc.a
+  for obj in *.o; do
+      riscv64-unknown-linux-gnu-objcopy --remove-section=.eh_frame $obj
+  done
+  riscv64-unknown-linux-gnu-ar -rcs libgcc.a *.o

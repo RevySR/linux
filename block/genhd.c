@@ -888,8 +888,11 @@ static int __init genhd_device_init(void)
 	block_depr = kobject_create_and_add("block", NULL);
 	return 0;
 }
-
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+core_initcall(genhd_device_init);
+#else
 subsys_initcall(genhd_device_init);
+#endif
 
 static ssize_t disk_range_show(struct device *dev,
 			       struct device_attribute *attr, char *buf)

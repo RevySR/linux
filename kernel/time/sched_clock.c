@@ -49,13 +49,29 @@ static int irqtime = -1;
 
 core_param(irqtime, irqtime, int, 0400);
 
+static struct clock_data cd;
+
 static u64 notrace jiffy_sched_clock_read(void)
 {
+#ifndef CONFIG_JIFFIES_CLOCKSOURCE
 	/*
 	 * We don't need to use get_jiffies_64 on 32-bit arches here
 	 * because we register with BITS_PER_LONG
 	 */
 	return (u64)(jiffies - INITIAL_JIFFIES);
+#else
+	if (unlikely(!(cd.read_data[0].shift))) {
+		u32 new_mult, new_shift;
+		/* Calculate the mult/shift to convert counter ticks to ns. */
+		clocks_calc_mult_shift(&new_mult, &new_shift, \
+						CONFIG_JIFFIES_CLOCKSOURCE_FREQ, NSEC_PER_SEC, 3600);
+		cd.read_data[0].mult = new_mult;
+		cd.read_data[0].shift = new_shift;
+		cd.read_data[0].sched_clock_mask = CLOCKSOURCE_MASK(64);
+	}
+
+	return get_timestamp64();
+#endif
 }
 
 static struct clock_data cd ____cacheline_aligned = {

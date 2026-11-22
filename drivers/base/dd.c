@@ -731,19 +731,41 @@ done:
  */
 static int really_probe_debug(struct device *dev, struct device_driver *drv)
 {
+#if IS_ENABLED(CONFIG_FASTBOOT_PRINT_INITCALL_DEBUG)
+	u64 t1, t2, rt1, rt2, ts;
+	int ret;
+
+	t1 = sched_clock();
+	rt1 = sched_get_runtime();
+	ret = really_probe(dev, drv);
+	ts = get_timestamp64();
+	rt2 = sched_get_runtime();
+	t2 = sched_clock();
+	/*
+	 * Don't change this to pr_debug() because that requires
+	 * CONFIG_DYNAMIC_DEBUG and we want a simple 'initcall_debug' on the
+	 * kernel commandline to print this all the time at the debug level.
+	 */
+	printk(KERN_INFO "[FASTBOOT_STUB]: probe %s returned %d cost: %llu (%llu) us (TS 0x%llx)\n",
+		 dev_name(dev), ret, (t2 - t1) >> 10, (rt2 - rt1) >> 10, ts);
+#else
 	ktime_t calltime, rettime;
+	u64 runtime;
 	int ret;
 
 	calltime = ktime_get();
+	runtime = sched_get_runtime();
 	ret = really_probe(dev, drv);
+	runtime = sched_get_runtime() - runtime;
 	rettime = ktime_get();
 	/*
 	 * Don't change this to pr_debug() because that requires
 	 * CONFIG_DYNAMIC_DEBUG and we want a simple 'initcall_debug' on the
 	 * kernel commandline to print this all the time at the debug level.
 	 */
-	printk(KERN_DEBUG "probe of %s returned %d after %lld usecs\n",
-		 dev_name(dev), ret, ktime_us_delta(rettime, calltime));
+	printk(KERN_DEBUG "probe of %s returned %d after %lld usecs %llu \n",
+		 dev_name(dev), ret, ktime_us_delta(rettime, calltime), runtime >> 10);
+#endif
 	return ret;
 }
 

@@ -1061,6 +1061,11 @@ void __init fork_init(void)
 
 	set_max_threads(MAX_THREADS);
 
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+	init_task.last_exec = local_clock();
+	init_task.runtime = 0;
+#endif
+
 	init_task.signal->rlim[RLIMIT_NPROC].rlim_cur = max_threads/2;
 	init_task.signal->rlim[RLIMIT_NPROC].rlim_max = max_threads/2;
 	init_task.signal->rlim[RLIMIT_SIGPENDING] =
@@ -2618,6 +2623,10 @@ __latent_entropy struct task_struct *copy_process(
 
 	p->start_time = ktime_get_ns();
 	p->start_boottime = ktime_get_boottime_ns();
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+	p->runtime = 0;
+	p->last_exec = 0;
+#endif
 
 	/*
 	 * Make it visible to the rest of the system, but dont wake it up yet.

@@ -58,6 +58,14 @@ static void mmc_host_class_complete(struct device *dev)
 {
 	struct mmc_host *host = cls_dev_to_mmc_host(dev);
 
+	/*
+	 The card has been detected and initialized(mmc_sd_init_card) previously.
+	 In order to reduce the time of resume, we can skip the rescan operation
+	 when system resume.
+	 */
+	if (host->skip_unnecessary_rescan && host->card)
+		return;
+
 	_mmc_detect_change(host, 0, false);
 }
 
@@ -340,6 +348,12 @@ int mmc_of_parse(struct mmc_host *host)
 			dev_info(host->parent, "Got CD GPIO\n");
 		else if (ret != -ENOENT && ret != -ENOSYS)
 			return ret;
+	}
+
+	if (device_property_read_bool(dev, "skip-unnecessary-rescan")) {
+		host->skip_unnecessary_rescan = 1;
+	} else {
+		host->skip_unnecessary_rescan = 0;
 	}
 
 	/* Parse Write Protection */

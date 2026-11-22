@@ -20,9 +20,9 @@
 
 DEFINE_STATIC_KEY_FALSE(use_asid_allocator);
 
-static unsigned long asid_bits;
+static xlen_t asid_bits;
 static unsigned long num_asids;
-unsigned long asid_mask;
+xlen_t asid_mask;
 
 static atomic_long_t current_version;
 
@@ -190,7 +190,12 @@ static void set_mm_asid(struct mm_struct *mm, unsigned int cpu)
 	raw_spin_unlock_irqrestore(&context_lock, flags);
 
 switch_mm_fast:
+#if defined(CONFIG_ARCH_RV64ILP32) && defined(CONFIG_MMU_SV32)
+	csr_write(CSR_SATP, ((u64)virt_to_pfn(mm->pgd) << 22) |
+			    PFN_DOWN(__pa_symbol(swapper_pg_dir)) |
+#else
 	csr_write(CSR_SATP, virt_to_pfn(mm->pgd) |
+#endif
 		  ((cntx & asid_mask) << SATP_ASID_SHIFT) |
 		  satp_mode);
 
@@ -201,7 +206,13 @@ switch_mm_fast:
 static void set_mm_noasid(struct mm_struct *mm)
 {
 	/* Switch the page table and blindly nuke entire local TLB */
+#if defined(CONFIG_ARCH_RV64ILP32) && defined(CONFIG_MMU_SV32)
+	csr_write(CSR_SATP, ((u64)virt_to_pfn(mm->pgd) << 22) |
+			    PFN_DOWN(__pa_symbol(swapper_pg_dir)) |
+			    satp_mode);
+#else
 	csr_write(CSR_SATP, virt_to_pfn(mm->pgd) | satp_mode);
+#endif
 	local_flush_tlb_all();
 }
 
@@ -227,14 +238,18 @@ static inline void set_mm(struct mm_struct *prev,
 
 static int __init asids_init(void)
 {
-	unsigned long old;
+	xlen_t old;
 
 	/* Figure-out number of ASID bits in HW */
 	old = csr_read(CSR_SATP);
 	asid_bits = old | (SATP_ASID_MASK << SATP_ASID_SHIFT);
 	csr_write(CSR_SATP, asid_bits);
 	asid_bits = (csr_read(CSR_SATP) >> SATP_ASID_SHIFT)  & SATP_ASID_MASK;
-	asid_bits = fls_long(asid_bits);
+#if __riscv_xlen == 64
+	asid_bits = fls64(asid_bits);
+#else
+	asid_bits = fls(asid_bits);
+#endif
 	csr_write(CSR_SATP, old);
 
 	/*
@@ -267,9 +282,9 @@ static int __init asids_init(void)
 		static_branch_enable(&use_asid_allocator);
 
 		pr_info("ASID allocator using %lu bits (%lu entries)\n",
-			asid_bits, num_asids);
+			(ulong)asid_bits, num_asids);
 	} else {
-		pr_info("ASID allocator disabled (%lu bits)\n", asid_bits);
+		pr_info("ASID allocator disabled (%lu bits)\n", (ulong)asid_bits);
 	}
 
 	return 0;

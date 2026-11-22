@@ -306,4 +306,10 @@ fail_remove:
 		remove_proc_entry("misc", NULL);
 	return err;
 }
+/* Support AW IPC Fastboot */
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+postcore_initcall(misc_init);
+#else
 subsys_initcall(misc_init);
+#endif
+

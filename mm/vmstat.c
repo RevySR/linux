@@ -1867,6 +1867,94 @@ static const struct seq_operations vmstat_op = {
 	.stop	= vmstat_stop,
 	.show	= vmstat_show,
 };
+
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+static int taskinfo_open(struct inode *inode, struct file *file)
+{
+	struct task_struct *p;
+	int task_cnt = 1;
+	struct {
+		int max;
+		struct task_runtime_info info[];
+	} *pinfo;
+
+	for_each_process(p)
+		task_cnt++;
+
+	task_cnt += 5;
+
+	pinfo = kmalloc(sizeof(*pinfo) + task_cnt * sizeof(struct task_runtime_info), GFP_KERNEL);
+	file->private_data = pinfo;
+	if (!pinfo)
+		return -ENOMEM;
+	memset(pinfo, 0, sizeof(*pinfo) + task_cnt * sizeof(struct task_runtime_info));
+	pinfo->max = sched_dump_task_runtime(NULL, 0, pinfo->info, task_cnt, false, false);
+
+	return 0;
+}
+
+ssize_t taskinfo_read(struct file *file, char __user *buf, size_t size, loff_t *ppos)
+{
+	void *kbuf;
+	int ofs = 0, tmp;
+	struct {
+		int max;
+		struct task_runtime_info info[];
+	} *pinfo = file->private_data;
+	struct task_runtime_info *info;
+
+	if (*ppos >= pinfo->max)
+		return 0;
+
+	info = &pinfo->info[*ppos];
+	kbuf = kzalloc(size, GFP_KERNEL);
+	if (!kbuf)
+		return -ENOMEM;
+
+	while (1) {
+		tmp = snprintf(kbuf + ofs, size - ofs, "%4d %*.s %8llu us\n", info->pid, TASK_COMM_LEN,
+						info->comm, info->runtime >> 10);
+						/*info->comm, info->runtime / 1000);*/
+		if ((ofs + tmp) >= size)
+			break;
+
+		ofs += tmp;
+		(*ppos)++;
+		info++;
+
+		if (*ppos >= pinfo->max)
+			break;
+	}
+
+	tmp = copy_to_user(buf, kbuf, ofs);
+	kfree(kbuf);
+
+	if (tmp)
+		return -EFAULT;
+	return ofs;
+}
+
+static ssize_t taskinfo_write(struct file *file, const char __user *buf, size_t size, loff_t *ppos)
+{
+	sched_dump_task_runtime(NULL, 0, NULL, 0, true, false);
+
+	return size;
+}
+
+static int taskinfo_release(struct inode *inode, struct file *file)
+{
+	kfree(file->private_data);
+	return 0;
+}
+
+static const struct proc_ops taskinfo_fops = {
+	.proc_open    = taskinfo_open,
+	.proc_read    = taskinfo_read,
+	.proc_write    = taskinfo_write,
+	.proc_release = taskinfo_release,
+};
+#endif /* CONFIG_RECORD_TASK_RUNTIME */
+
 #endif /* CONFIG_PROC_FS */
 
 #ifdef CONFIG_SMP
@@ -2139,6 +2227,9 @@ void __init init_mm_internals(void)
 	proc_create_seq("pagetypeinfo", 0400, NULL, &pagetypeinfo_op);
 	proc_create_seq("vmstat", 0444, NULL, &vmstat_op);
 	proc_create_seq("zoneinfo", 0444, NULL, &zoneinfo_op);
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+	proc_create_data("taskinfo", 00666, NULL, &taskinfo_fops, NULL);
+#endif
 #endif
 }
 

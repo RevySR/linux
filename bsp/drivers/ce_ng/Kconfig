@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menu "CE Drivers(CE NEW)"
+	depends on AW_BSP
+
+config AW_CE_NG
+	tristate "CE NG Core"
+	depends on !AW_CE_SOCKET && !AW_CE_IOCTL
+
+config AW_CE_NG_SOCKET
+	bool "Socket interface"
+	depends on AW_CE_NG
+	help
+	  Provide access to CE via an AF_ALG-compatible socket interface.
+
+config AW_CE_NG_CDEV
+	bool "Char device (cdev) interface"
+	depends on AW_CE_NG
+	default y
+	help
+	  Provide access to CE via a character device node and ioctl.
+
+endmenu

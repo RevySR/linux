@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: (GPL-2.0+ or MIT)
+/* Copyright(c) 2020 - 2025 Allwinner Technology Co.,Ltd. All rights reserved. */
+/*
+ * Copyright (C) 2025 geyoupeng@allwinnertech.com
+ */
+
+#ifndef _DT_BINDINGS_RESET_SUN252IW3_H_
+#define _DT_BINDINGS_RESET_SUN252IW3_H_
+
+#define RST_BUS_NSI_CFG		0
+#define RST_BUS_NSI		1
+#define RST_BUS_DMA0		2
+#define RST_BUS_DMA1		3
+#define RST_BUS_SPINLOCK	4
+#define RST_BUS_MSGBOX_CPUX	5
+#define RST_BUS_MSGBOX_CORE0	6
+#define RST_BUS_MSGBOX_CORE1	7
+#define RST_BUS_MSGBOX_CORE2	8
+#define RST_BUS_MSGBOX_CORE3	9
+#define RST_BUS_MSGBOX_RV	10
+#define RST_BUS_PWM2		11
+#define RST_BUS_DCU		12
+#define RST_BUS_PWMCS0		13
+#define RST_BUS_PWMCS1		14
+#define RST_BUS_TIMER1		15
+#define RST_BUS_TIMER0		16
+#define RST_BUS_TIMER0_RV	17
+#define RST_BUS_DE0		18
+#define RST_BUS_G2D		19
+#define RST_BUS_CE_SY		20
+#define RST_BUS_CPU_CFG		21
+#define RST_BUS_CPU_DVF		22
+#define RST_BUS_CPU_IPMC_SOFT_RSTN	23
+#define RST_BUS_PIC_SOFT_RSTN	24
+#define RST_BUS_CPU_SYS_APB_SOFT_RSTN	25
+#define RST_BUS_CPU_SOFT_RSTN	26
+#define RST_BUS_RV_SY		27
+#define RST_BUS_RV_CORE		28
+#define RST_BUS_RV_CFG		29
+#define RST_BUS_DRAMC		30
+#define RST_BUS_SMHC0		31
+#define RST_BUS_SMHC1		32
+#define RST_BUS_SMHC2		33
+#define RST_BUS_UART0		34
+#define RST_BUS_UART1		35
+#define RST_BUS_UART2		36
+#define RST_BUS_UART3		37
+#define RST_BUS_UART4		38
+#define RST_BUS_UART5		39
+#define RST_BUS_UART6		40
+#define RST_BUS_UART7		41
+#define RST_BUS_TWI0		42
+#define RST_BUS_TWI1		43
+#define RST_BUS_TWI2		44
+#define RST_BUS_TWI3		45
+#define RST_BUS_TWI4		46
+#define RST_BUS_TWI5		47
+#define RST_BUS_TWI6		48
+#define RST_BUS_TWI7		49
+#define RST_BUS_SPI0		50
+#define RST_BUS_SPI1		51
+#define RST_BUS_SPI2		52
+#define RST_BUS_SPIF		53
+#define RST_BUS_SPI3		54
+#define RST_BUS_TII		55
+#define RST_BUS_GPADC0		56
+#define RST_BUS_GPADC1		57
+#define RST_BUS_GPADC2		58
+#define RST_BUS_GPADC3		59
+#define RST_BUS_TSENSO		60
+#define RST_BUS_IR_RX0		61
+#define RST_BUS_IR_TX		62
+#define RST_BUS_LBC		63
+#define RST_BUS_IR_RX1		64
+#define RST_BUS_IR_RX2		65
+#define RST_BUS_I2S0		66
+#define RST_BUS_I2S1		67
+#define RST_BUS_I2S2		68
+#define RST_BUS_OWA0		69
+#define RST_BUS_DMIC		70
+#define RST_BUS_AUDIOCODEC0	71
+#define RST_USB_0_DEV		72
+#define RST_USB_0_EHCI		73
+#define RST_USB_0_OHCI		74
+#define RST_USB_1_EHCI		75
+#define RST_USB_1_OHCI		76
+#define RST_USB_2P0_SY		77
+#define RST_BUS_GMAC0_TOP_AHB	78
+#define RST_BUS_GMAC0_AXI	79
+#define RST_BUS_GMAC0_AHB	80
+#define RST_BUS_GMAC1_TOP_AHB	81
+#define RST_BUS_GMAC1_AXI	82
+#define RST_BUS_GMAC1_AHB	83
+#define RST_BUS_PSRAM_AHB	84
+#define RST_BUS_TCON_LCD0	85
+#define RST_BUS_TCON_LCD1	86
+#define RST_BUS_LVDS0		87
+#define RST_BUS_LVDS1		88
+#define RST_BUS_MIPI_DSI0	89
+#define RST_BUS_MIPI_DSI1	90
+#define RST_BUS_VO0_REG		91
+#define RST_BUS_VIDEO_OUT0	92
+#define RST_BUS_NPU		93
+#define RST_BUS_VIDEO_IN_AHB	94
+#define RST_BUS_VIDEO_IN	95
+#define RST_BUS_VE_ENC		96
+#define RST_BUS_VE_DEC		97
+#define RST_BUS_NPUW_AXIMON	98
+#define RST_BUS_NPUR_AXIMON	99
+#define RST_BUS_CPU_AXIMON	100
+#define RST_BUS_RV_AXIMON	101
+#define RST_BUS_RV_AHBMON	102
+#define RST_BUS_DCU_AHBMON	103
+#define RST_BUS_CPU_SYS_AHBMON	104
+
+#endif /* _DT_BINDINGS_RESET_SUN252IW3_H_ */

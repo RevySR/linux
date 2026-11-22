@@ -105,6 +105,7 @@
 #include <asm/setup.h>
 #include <asm/sections.h>
 #include <asm/cacheflush.h>
+#include <asm/fixmap.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/initcall.h>
@@ -872,6 +873,9 @@ void start_kernel(void)
 	char *command_line;
 	char *after_dashes;
 
+#ifdef CONFIG_JIFFIES_CLOCKSOURCE
+	set_fixmap_io(FIX_EARLYTS_MEM_BASE, CONFIG_JIFFIES_CLOCKSOURCE_MEM_BASE);
+#endif
 	set_task_stack_end_magic(&init_task);
 	smp_setup_processor_id();
 	debug_objects_early_init();
@@ -890,7 +894,7 @@ void start_kernel(void)
 	page_address_init();
 	pr_notice("%s", linux_banner);
 	early_security_init();
-	setup_arch(&command_line);
+	aw_measure_time(setup_arch(&command_line));
 	setup_boot_config();
 	setup_command_line(command_line);
 	setup_nr_cpu_ids();
@@ -976,8 +980,8 @@ void start_kernel(void)
 	srcu_init();
 	hrtimers_init();
 	softirq_init();
-	timekeeping_init();
-	time_init();
+	aw_measure_time(timekeeping_init());
+	aw_measure_time(time_init());
 
 	/* This must be after timekeeping is initialized */
 	random_init();
@@ -1001,7 +1005,7 @@ void start_kernel(void)
 	 * we've done PCI setups etc, and console_init() must be aware of
 	 * this. But we do want output early, in case something goes wrong.
 	 */
-	console_init();
+	aw_measure_time(console_init());
 	if (panic_later)
 		panic("Too many boot %s vars at `%s'", panic_later,
 		      panic_param);
@@ -1170,23 +1174,30 @@ static bool __init_or_module initcall_blacklisted(initcall_t fn)
 #endif
 __setup("initcall_blacklist=", initcall_blacklist);
 
+static u64 initcall_runtime;
+
 static __init_or_module void
 trace_initcall_start_cb(void *data, initcall_t fn)
 {
 	ktime_t *calltime = data;
 
-	printk(KERN_DEBUG "calling  %pS @ %i\n", fn, task_pid_nr(current));
+	//printk(KERN_DEBUG "calling  %pS @ %i\n", fn, task_pid_nr(current));
 	*calltime = ktime_get();
+	initcall_runtime = sched_get_runtime();
 }
 
 static __init_or_module void
 trace_initcall_finish_cb(void *data, initcall_t fn, int ret)
 {
 	ktime_t rettime, *calltime = data;
+	unsigned long long duration;
 
 	rettime = ktime_get();
-	printk(KERN_DEBUG "initcall %pS returned %d after %lld usecs\n",
-		 fn, ret, (unsigned long long)ktime_us_delta(rettime, *calltime));
+	initcall_runtime = sched_get_runtime() - initcall_runtime;
+	duration = ktime_us_delta(rettime, *calltime);
+	if (duration > 1000)
+		printk(KERN_DEBUG "initcall %pS returned %d after %lld usecs %llu\n",
+			 fn, ret, duration, initcall_runtime >> 10);
 }
 
 static ktime_t initcall_calltime;
@@ -1291,7 +1302,7 @@ static void __init do_initcall_level(int level, char *command_line)
 
 	trace_initcall_level(initcall_level_names[level]);
 	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++)
-		do_one_initcall(initcall_from_entry(fn));
+		aw_measure_initcall_time(do_one_initcall(initcall_from_entry(fn)), fn);
 }
 
 static void __init do_initcalls(void)
@@ -1323,10 +1334,10 @@ static void __init do_initcalls(void)
 static void __init do_basic_setup(void)
 {
 	cpuset_init_smp();
-	driver_init();
+	aw_measure_time(driver_init());
 	init_irq_proc();
-	do_ctors();
-	do_initcalls();
+	aw_measure_time(do_ctors());
+	aw_measure_time(do_initcalls());
 }
 
 static void __init do_pre_smp_initcalls(void)
@@ -1433,17 +1444,18 @@ static int __ref kernel_init(void *unused)
 	 * Wait until kthreadd is all set-up.
 	 */
 	wait_for_completion(&kthreadd_done);
+	aw_printf("kthreadd_done\n");
 
-	kernel_init_freeable();
+	aw_measure_time(kernel_init_freeable());
 	/* need to finish all async __init code before freeing the memory */
-	async_synchronize_full();
+	aw_measure_time(async_synchronize_full());
 
 	system_state = SYSTEM_FREEING_INITMEM;
 	kprobe_free_init_mem();
 	ftrace_free_init_mem();
 	kgdb_free_init_mem();
 	exit_boot_config();
-	free_initmem();
+	aw_measure_time(free_initmem());
 	mark_readonly();
 
 	/*
@@ -1544,7 +1556,7 @@ static noinline void __init kernel_init_freeable(void)
 	padata_init();
 	page_alloc_init_late();
 
-	do_basic_setup();
+	aw_measure_time(do_basic_setup());
 
 	kunit_run_all_tests();
 
@@ -1557,7 +1569,7 @@ static noinline void __init kernel_init_freeable(void)
 	 */
 	if (init_eaccess(ramdisk_execute_command) != 0) {
 		ramdisk_execute_command = NULL;
-		prepare_namespace();
+		aw_measure_time(prepare_namespace());
 	}
 
 	/*

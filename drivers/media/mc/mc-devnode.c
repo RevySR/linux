@@ -320,7 +320,11 @@ static void __exit media_devnode_exit(void)
 	unregister_chrdev_region(media_dev_t, MEDIA_NUM_DEVICES);
 }
 
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+postcore_initcall(media_devnode_init);
+#else
 subsys_initcall(media_devnode_init);
+#endif
 module_exit(media_devnode_exit)
 
 MODULE_AUTHOR("Laurent Pinchart <laurent.pinchart@ideasonboard.com>");

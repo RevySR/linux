@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+source "$(BSP_TOP)drivers/fs/linux-6.6/fs/fat/Kconfig"

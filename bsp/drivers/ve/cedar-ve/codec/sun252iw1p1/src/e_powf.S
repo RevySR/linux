@@ -1,0 +1,903 @@
+	.option nopic
+	.text
+	.align	1
+	.globl	powf
+	.type	powf, @function
+powf:
+	li	a5,-2147483648
+	addi	a5,a5,-1
+	and	a7,a5,a1
+	beq	a7,zero,.L50
+	addi	sp,sp,-176
+	sw	s0,168(sp)
+	sw	s2,160(sp)
+	sw	s11,124(sp)
+	sw	ra,172(sp)
+	addi	s0,sp,176
+	li	a2,1065353216
+	mv	s11,a1
+	mv	s2,a0
+	mv	a1,a0
+	beq	a0,a2,.L51
+	sw	s1,164(sp)
+	li	a3,2139095040
+	and	s1,a5,a0
+	bgtu	s1,a3,.L3
+	bgtu	a7,a3,.L3
+	mv	t1,s11
+	mv	t3,s1
+	blt	a0,zero,.L100
+	beq	a7,a3,.L14
+	beq	a7,a2,.L9
+	li	a5,1073741824
+	beq	s11,a5,.L10
+	li	a5,1056964608
+	bne	s11,a5,.L86
+	call	sqrtf
+	mv	a5,a0
+	lw	s1,164(sp)
+	j	.L1
+.L3:
+	addi	a0,s0,-80
+	sw	s3,156(sp)
+	sw	s4,152(sp)
+	call	__extendsftf2
+	lw	a1,-80(s0)
+	lw	a2,-76(s0)
+	lw	a3,-72(s0)
+	lw	a5,-68(s0)
+	sw	a1,-112(s0)
+	sw	a2,-108(s0)
+	addi	a1,s0,-112
+	addi	a2,s0,-128
+	addi	a0,s0,-96
+	sw	a3,-104(s0)
+	sw	a5,-100(s0)
+	sw	zero,-128(s0)
+	sw	zero,-124(s0)
+	sw	zero,-120(s0)
+	sw	zero,-116(s0)
+	call	__addtf3
+	mv	a1,zero
+	mv	a0,s11
+	call	__addsf3
+	mv	a1,a0
+	addi	a0,s0,-112
+	lw	s4,-96(s0)
+	lw	s3,-92(s0)
+	lw	s1,-84(s0)
+	lw	s2,-88(s0)
+	call	__extendsftf2
+	lw	a2,-112(s0)
+	lw	a3,-108(s0)
+	lw	a4,-104(s0)
+	lw	a5,-100(s0)
+	addi	a0,s0,-128
+	sw	a2,-160(s0)
+	addi	a1,s0,-144
+	addi	a2,s0,-160
+	sw	s4,-144(s0)
+	sw	s3,-140(s0)
+	sw	s1,-132(s0)
+	sw	a3,-156(s0)
+	sw	a4,-152(s0)
+	sw	a5,-148(s0)
+	sw	s2,-136(s0)
+	call	__addtf3
+	lw	a5,-116(s0)
+	lw	a2,-128(s0)
+	lw	a3,-124(s0)
+	lw	a4,-120(s0)
+	addi	a0,s0,-144
+	sw	a5,-132(s0)
+	sw	a2,-144(s0)
+	sw	a3,-140(s0)
+	sw	a4,-136(s0)
+	call	__trunctfsf2
+	lw	s1,164(sp)
+	lw	s3,156(sp)
+	lw	s4,152(sp)
+	mv	a5,a0
+.L1:
+	lw	ra,172(sp)
+	lw	s0,168(sp)
+	lw	s2,160(sp)
+	lw	s11,124(sp)
+	mv	a0,a5
+	addi	sp,sp,176
+	jr	ra
+.L50:
+	lw	a5,.LC0
+	mv	a0,a5
+	ret
+.L100:
+	li	a5,1266679808
+	bgeu	a7,a5,.L6
+	bgeu	a7,a2,.L101
+	li	a5,1073741824
+	beq	s11,a5,.L10
+	li	a0,1056964608
+	beq	s11,a0,.L102
+	addi	a5,a5,-1
+	sw	s3,156(sp)
+	and	a3,a5,a1
+	li	s3,0
+	mv	a5,s1
+	beq	a3,a2,.L95
+.L23:
+	beq	s1,zero,.L25
+	srli	a2,a1,31
+	addi	a2,a2,-1
+	or	a3,a2,s3
+	beq	a3,zero,.L103
+	addi	a3,s3,-1
+	sw	s4,152(sp)
+	sw	s5,148(sp)
+	sw	s6,144(sp)
+	sw	s9,132(sp)
+	or	a3,a3,a2
+	bne	a3,zero,.L104
+	lw	s9,.LC1
+.L30:
+	li	a3,1291845632
+	bleu	a7,a3,.L31
+	li	a3,1065353216
+	addi	a3,a3,-9
+	bleu	s1,a3,.L105
+	li	a3,1065353216
+	addi	a3,a3,7
+	bgtu	s1,a3,.L106
+	lw	a1,.LC0
+	mv	a0,a5
+	call	__subsf3
+	lw	a1,.LC9
+	mv	s1,a0
+	call	__mulsf3
+	lw	a1,.LC10
+	mv	s3,a0
+	mv	a0,s1
+	call	__mulsf3
+	lw	a1,.LC11
+	mv	s2,a0
+	mv	a0,s1
+	call	__mulsf3
+	mv	a1,a0
+	lw	a0,.LC12
+	call	__subsf3
+	mv	a1,s1
+	call	__mulsf3
+	mv	a1,a0
+	lw	a0,.LC13
+	call	__subsf3
+	mv	a5,a0
+	mv	a1,s1
+	mv	a0,s1
+	mv	s1,a5
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s1
+	call	__mulsf3
+	lw	a1,.LC14
+	li	s1,-4096
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__subsf3
+	mv	a1,a0
+	mv	s2,a0
+	mv	a0,s3
+	call	__addsf3
+	and	s1,s1,a0
+	mv	a1,s3
+	mv	a0,s1
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__subsf3
+	mv	s4,a0
+.L36:
+	li	s2,-4096
+	and	s2,s2,s11
+	mv	a1,s2
+	mv	a0,s11
+	call	__subsf3
+	mv	a1,s1
+	call	__mulsf3
+	mv	s3,a0
+	mv	a1,s11
+	mv	a0,s4
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s3
+	call	__addsf3
+	mv	a1,s2
+	mv	s3,a0
+	mv	a0,s1
+	call	__mulsf3
+	mv	s2,a0
+	mv	a1,s2
+	mv	a0,s3
+	call	__addsf3
+	li	a4,1124073472
+	mv	s1,a0
+	mv	a5,a0
+	bgt	a0,a4,.L97
+	beq	a0,a4,.L107
+	slli	a4,a0,1
+	srli	a4,a4,1
+	li	a3,1125515264
+	bgtu	a4,a3,.L96
+	li	a3,-1021968384
+	beq	a0,a3,.L108
+	li	a3,1056964608
+	li	s4,0
+	li	s5,0
+	bgtu	a4,a3,.L109
+.L47:
+	li	a4,-32768
+	lw	a1,.LC26
+	and	s1,a5,a4
+	mv	a0,s1
+	call	__mulsf3
+	mv	s6,a0
+	mv	a1,s2
+	mv	a0,s1
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s3
+	call	__subsf3
+	lw	a1,.LC27
+	call	__mulsf3
+	lw	a1,.LC28
+	mv	a5,a0
+	mv	a0,s1
+	mv	s1,a5
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s1
+	call	__addsf3
+	mv	s2,a0
+	mv	a1,a0
+	mv	a0,s6
+	call	__addsf3
+	mv	a1,s6
+	mv	s1,a0
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__subsf3
+	mv	s3,a0
+	mv	a1,s1
+	mv	a0,s1
+	call	__mulsf3
+	lw	a1,.LC29
+	mv	s2,a0
+	call	__mulsf3
+	lw	a1,.LC30
+	call	__subsf3
+	mv	a1,s2
+	call	__mulsf3
+	lw	a1,.LC31
+	call	__addsf3
+	mv	a1,s2
+	call	__mulsf3
+	lw	a1,.LC32
+	call	__subsf3
+	mv	a1,s2
+	call	__mulsf3
+	lw	a1,.LC33
+	call	__addsf3
+	mv	a1,s2
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s1
+	call	__subsf3
+	mv	s2,a0
+	mv	a1,a0
+	mv	a0,s1
+	call	__mulsf3
+	lw	a1,.LC34
+	mv	a5,a0
+	mv	a0,s2
+	mv	s2,a5
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__divsf3
+	mv	s2,a0
+	mv	a1,s3
+	mv	a0,s1
+	call	__mulsf3
+	mv	a1,s3
+	call	__addsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__subsf3
+	mv	a1,s1
+	call	__subsf3
+	mv	a1,a0
+	lw	a0,.LC0
+	call	__subsf3
+	add	a5,s4,a0
+	srai	a4,a5,23
+	ble	a4,zero,.L110
+.L49:
+	mv	a1,s9
+	mv	a0,a5
+.L93:
+	call	__mulsf3
+	mv	a5,a0
+	lw	s1,164(sp)
+	lw	s3,156(sp)
+	lw	s4,152(sp)
+	lw	s5,148(sp)
+	lw	s6,144(sp)
+	lw	s9,132(sp)
+	j	.L1
+.L9:
+	mv	a5,a1
+	blt	t1,zero,.L111
+.L89:
+	lw	s1,164(sp)
+	j	.L1
+.L51:
+	lw	a5,.LC0
+	lw	ra,172(sp)
+	lw	s0,168(sp)
+	lw	s2,160(sp)
+	lw	s11,124(sp)
+	mv	a0,a5
+	addi	sp,sp,176
+	jr	ra
+.L14:
+	li	a5,1065353216
+	bleu	s1,a5,.L16
+	mv	a5,s11
+	bge	t1,zero,.L89
+	lw	s1,164(sp)
+	mv	a5,zero
+	j	.L1
+.L6:
+	beq	a7,a3,.L112
+	slli	a3,a0,2
+	sw	s3,156(sp)
+	srli	a3,a3,2
+	mv	a5,s1
+	li	s3,2
+	bne	a3,a2,.L23
+	bge	s11,zero,.L24
+	lw	a0,.LC0
+	mv	a1,s1
+	call	__divsf3
+	mv	a5,a0
+.L24:
+	li	a4,-1065353216
+	add	a4,s1,a4
+	or	a4,a4,s3
+	bne	a4,zero,.L28
+	lw	s3,156(sp)
+.L21:
+	mv	a1,a5
+.L22:
+	mv	a0,a1
+	call	__subsf3
+	mv	a1,a0
+	call	__divsf3
+	mv	a5,a0
+	lw	s1,164(sp)
+	j	.L1
+.L16:
+	mv	a5,zero
+	bge	t1,zero,.L89
+	li	a5,-2147483648
+	lw	s1,164(sp)
+	xor	a5,s11,a5
+	j	.L1
+.L111:
+	lw	a0,.LC0
+	call	__divsf3
+	mv	a5,a0
+	lw	s1,164(sp)
+	j	.L1
+.L113:
+	beq	a7,a2,.L9
+	li	a5,1073741824
+	beq	s11,a5,.L10
+	slli	a2,a0,2
+	slli	a5,a0,1
+	sw	s3,156(sp)
+	andi	a3,a3,1
+	li	s3,2
+	srli	a2,a2,2
+	li	a0,1065353216
+	sub	s3,s3,a3
+	srli	a5,a5,1
+	bne	a2,a0,.L23
+.L95:
+	bge	t1,zero,.L24
+	lw	a0,.LC0
+	mv	a1,a5
+	call	__divsf3
+	mv	a5,a0
+	j	.L24
+.L101:
+	srai	a3,a7,23
+	li	a5,150
+	sub	a5,a5,a3
+	sra	a3,a7,a5
+	sll	a5,a3,a5
+	beq	a5,a7,.L113
+	beq	a7,a2,.L9
+	li	a5,1073741824
+	beq	s11,a5,.L10
+.L86:
+	slli	a3,a1,2
+	sw	s3,156(sp)
+	slli	a5,a1,1
+	srli	a3,a3,2
+	li	a2,1065353216
+	srli	a5,a5,1
+	li	s3,0
+	bne	a3,a2,.L23
+.L25:
+	blt	t1,zero,.L114
+.L27:
+	blt	s2,zero,.L24
+.L91:
+	lw	s1,164(sp)
+	lw	s3,156(sp)
+	j	.L1
+.L114:
+	lw	a0,.LC0
+	mv	a1,a5
+	call	__divsf3
+	mv	a5,a0
+	j	.L27
+.L10:
+	mv	a0,a1
+	call	__mulsf3
+	mv	a5,a0
+	lw	s1,164(sp)
+	j	.L1
+.L112:
+	bne	s1,a2,.L14
+	lw	a5,.LC0
+	lw	s1,164(sp)
+	j	.L1
+.L31:
+	srli	a3,a1,23
+	sw	s7,140(sp)
+	sw	s8,136(sp)
+	sw	s10,128(sp)
+	andi	a3,a3,255
+	li	a2,0
+	bne	a3,zero,.L37
+	lw	a1,.LC15
+	mv	a0,a5
+	call	__mulsf3
+	mv	t3,a0
+	li	a2,-24
+.L37:
+	srai	a5,t3,23
+	li	a1,8388608
+	add	a5,a5,a2
+	addi	a0,a1,-1
+	li	a3,1884160
+	addi	a4,a5,-127
+	and	t3,t3,a0
+	li	s4,1065353216
+	addi	a3,a3,1137
+	sw	a4,-164(s0)
+	or	s4,t3,s4
+	ble	t3,a3,.L63
+	li	a3,6139904
+	addi	a3,a3,982
+	ble	t3,a3,.L64
+	lw	s6,.LC0
+	mv	s8,zero
+	addi	a5,a5,-126
+	sw	a5,-164(s0)
+	sub	s4,s4,a1
+	sw	s8,-168(s0)
+	li	s7,4194304
+.L38:
+	mv	a1,s6
+	mv	a0,s4
+	call	__subsf3
+	mv	s5,a0
+	mv	a1,s6
+	mv	a0,s4
+	call	__addsf3
+	mv	a1,a0
+	lw	a0,.LC0
+	li	s1,-4096
+	call	__divsf3
+	mv	s10,a0
+	mv	a1,a0
+	mv	a0,s5
+	call	__mulsf3
+	srai	a5,s4,1
+	li	a2,-536875008
+	and	a5,a5,a2
+	li	a2,536870912
+	or	a5,a5,a2
+	add	s7,a5,s7
+	and	s3,a0,s1
+	mv	s2,a0
+	mv	a1,s7
+	mv	a0,s3
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s5
+	call	__subsf3
+	mv	s5,a0
+	mv	a1,s6
+	mv	a0,s7
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s4
+	call	__subsf3
+	mv	a1,s3
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s5
+	call	__subsf3
+	mv	a1,s10
+	call	__mulsf3
+	mv	s5,a0
+	mv	a1,s2
+	mv	a0,s2
+	call	__mulsf3
+	lw	a1,.LC16
+	mv	s4,a0
+	call	__mulsf3
+	lw	a1,.LC17
+	call	__addsf3
+	mv	a1,s4
+	call	__mulsf3
+	lw	a1,.LC18
+	call	__addsf3
+	mv	a1,s4
+	call	__mulsf3
+	lw	a1,.LC12
+	call	__addsf3
+	mv	a1,s4
+	call	__mulsf3
+	lw	a1,.LC19
+	call	__addsf3
+	mv	a1,s4
+	call	__mulsf3
+	lw	a1,.LC20
+	call	__addsf3
+	mv	a5,a0
+	mv	a1,s4
+	mv	a0,s4
+	mv	s4,a5
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s4
+	call	__mulsf3
+	mv	s4,a0
+	mv	a1,s3
+	mv	a0,s2
+	call	__addsf3
+	mv	a1,s5
+	call	__mulsf3
+	mv	a1,s4
+	call	__addsf3
+	mv	s6,a0
+	mv	a1,s3
+	mv	a0,s3
+	call	__mulsf3
+	lw	a1,.LC21
+	mv	s7,a0
+	call	__addsf3
+	mv	a1,s6
+	call	__addsf3
+	and	s4,s1,a0
+	mv	a1,s4
+	mv	a0,s3
+	call	__mulsf3
+	lw	a1,.LC21
+	mv	s3,a0
+	mv	a0,s4
+	call	__subsf3
+	mv	a1,s7
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s6
+	call	__subsf3
+	mv	a1,s2
+	call	__mulsf3
+	mv	s2,a0
+	mv	a1,s4
+	mv	a0,s5
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__addsf3
+	mv	s4,a0
+	mv	a1,a0
+	mv	a0,s3
+	call	__addsf3
+	lw	a1,.LC22
+	and	s2,s1,a0
+	mv	a0,s2
+	call	__mulsf3
+	mv	a5,a0
+	mv	a1,s3
+	mv	a0,s2
+	mv	s3,a5
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s4
+	call	__subsf3
+	lw	a1,.LC23
+	call	__mulsf3
+	lw	a1,.LC24
+	mv	a5,a0
+	mv	a0,s2
+	mv	s2,a5
+	call	__mulsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__addsf3
+	lw	a1,-168(s0)
+	call	__addsf3
+	mv	s2,a0
+	lw	a0,-164(s0)
+	call	__floatsisf
+	mv	s4,a0
+	mv	a1,s2
+	mv	a0,s3
+	call	__addsf3
+	mv	a1,s8
+	call	__addsf3
+	mv	a1,s4
+	call	__addsf3
+	and	s1,s1,a0
+	mv	a1,s4
+	mv	a0,s1
+	call	__subsf3
+	mv	a1,s8
+	call	__subsf3
+	mv	a1,s3
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s2
+	call	__subsf3
+	mv	s4,a0
+	lw	s7,140(sp)
+	lw	s8,136(sp)
+	lw	s10,128(sp)
+	j	.L36
+.L105:
+	bge	t1,zero,.L96
+.L97:
+	lw	a1,.LC7
+	mv	a0,s9
+	call	__mulsf3
+	lw	a1,.LC7
+	j	.L93
+.L103:
+	lw	s3,156(sp)
+	j	.L22
+.L106:
+	bgt	t1,zero,.L97
+.L96:
+	lw	a1,.LC8
+	mv	a0,s9
+	call	__mulsf3
+	lw	a1,.LC8
+	j	.L93
+.L63:
+	mv	s8,zero
+	lw	s6,.LC0
+	sw	s8,-168(s0)
+	li	s7,4194304
+	j	.L38
+.L104:
+	lw	s9,.LC0
+	j	.L30
+.L102:
+	mv	a5,s1
+	beq	s1,a3,.L89
+	beq	s1,zero,.L89
+	li	a4,1065353216
+	bne	s1,a4,.L22
+	j	.L21
+.L107:
+	lw	a1,.LC25
+	mv	a0,s3
+	call	__addsf3
+	mv	a5,a0
+	mv	a1,s2
+	mv	a0,s1
+	mv	s1,a5
+	call	__subsf3
+	mv	a1,a0
+	mv	a0,s1
+	call	__gtsf2
+	bgt	a0,zero,.L97
+	lw	a1,.LC6
+	li	s5,128
+.L41:
+	mv	a0,s2
+	call	__subsf3
+	mv	a1,a0
+	mv	s2,a0
+	mv	a0,s3
+	call	__addsf3
+	mv	a5,a0
+	slli	s4,s5,23
+	j	.L47
+.L28:
+	li	a4,1
+	bne	s3,a4,.L91
+	li	a4,-2147483648
+	lw	s1,164(sp)
+	lw	s3,156(sp)
+	xor	a5,a4,a5
+	j	.L1
+.L64:
+	lw	a5,.LC3
+	lw	s8,.LC2
+	lw	s6,.LC4
+	sw	a5,-168(s0)
+	li	s7,6291456
+	j	.L38
+.L110:
+	mv	a1,s5
+	call	scalbnf
+	mv	a5,a0
+	j	.L49
+.L108:
+	mv	a1,s2
+	call	__subsf3
+	mv	a1,s3
+	call	__gesf2
+	bge	a0,zero,.L96
+	li	s5,150
+	lw	a1,.LC5
+	neg	s5,s5
+	j	.L41
+.L109:
+	srai	a4,a4,23
+	li	a0,8388608
+	addi	a4,a4,-126
+	sra	a4,a0,a4
+	add	a4,a4,s1
+	srai	a3,a4,23
+	andi	a3,a3,255
+	addi	s5,a0,-1
+	addi	a3,a3,-127
+	li	a1,-8388608
+	li	a2,23
+	and	s5,a4,s5
+	sra	a1,a1,a3
+	or	s5,s5,a0
+	sub	a3,a2,a3
+	and	a1,a1,a4
+	sra	s5,s5,a3
+	bge	s1,zero,.L41
+	neg	s5,s5
+	j	.L41
+	.size	powf, .-powf
+	.section	.srodata.cst4,"aM",@progbits,4
+	.align	2
+.LC0:
+	.word	1065353216
+	.align	2
+.LC1:
+	.word	-1082130432
+	.align	2
+.LC2:
+	.word	1058390016
+	.align	2
+.LC3:
+	.word	902942684
+	.align	2
+.LC4:
+	.word	1069547520
+	.align	2
+.LC5:
+	.word	-1021968384
+	.align	2
+.LC6:
+	.word	1124073472
+	.align	2
+.LC7:
+	.word	1900671690
+	.align	2
+.LC8:
+	.word	228737632
+	.align	2
+.LC9:
+	.word	1069066752
+	.align	2
+.LC10:
+	.word	921478512
+	.align	2
+.LC11:
+	.word	1048576000
+	.align	2
+.LC12:
+	.word	1051372203
+	.align	2
+.LC13:
+	.word	1056964608
+	.align	2
+.LC14:
+	.word	1069066811
+	.align	2
+.LC15:
+	.word	1266679808
+	.align	2
+.LC16:
+	.word	1045688642
+	.align	2
+.LC17:
+	.word	1047278165
+	.align	2
+.LC18:
+	.word	1049338629
+	.align	2
+.LC19:
+	.word	1054567863
+	.align	2
+.LC20:
+	.word	1058642330
+	.align	2
+.LC21:
+	.word	1077936128
+	.align	2
+.LC22:
+	.word	1064714240
+	.align	2
+.LC23:
+	.word	1064712271
+	.align	2
+.LC24:
+	.word	-1191828538
+	.align	2
+.LC25:
+	.word	859351612
+	.align	2
+.LC26:
+	.word	1060205056
+	.align	2
+.LC27:
+	.word	1060205080
+	.align	2
+.LC28:
+	.word	901758604
+	.align	2
+.LC29:
+	.word	858897228
+	.align	2
+.LC30:
+	.word	903735822
+	.align	2
+.LC31:
+	.word	948613973
+	.align	2
+.LC32:
+	.word	993397601
+	.align	2
+.LC33:
+	.word	1042983595
+	.align	2
+.LC34:
+	.word	1073741824
+	.globl	__gesf2
+	.globl	__gtsf2
+	.globl	__floatsisf
+	.globl	__subsf3
+	.globl	__mulsf3
+	.globl	__divsf3
+	.globl	__trunctfsf2
+	.globl	__addsf3
+	.globl	__addtf3
+	.globl	__extendsftf2
+	.ident	"GCC: (Xuantie-900 linux-6.6.36 glibc gcc Toolchain V3.3.0 B-20260204) 14.3.0"
+	.section	.note.GNU-stack,"",@progbits

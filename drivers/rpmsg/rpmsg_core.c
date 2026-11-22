@@ -4,9 +4,11 @@
  *
  * Copyright (C) 2011 Texas Instruments, Inc.
  * Copyright (C) 2011 Google, Inc.
+ * Copyright (C) 2025 Allwinner Technology Co.,Ltd.
  *
  * Ohad Ben-Cohen <ohad@wizery.com>
  * Brian Swetland <swetland@google.com>
+ * Yuanjing Zhang <zhangyuanjing@allwinnertech.com>
  */
 
 #define pr_fmt(fmt) "%s: " fmt, __func__
@@ -728,7 +730,11 @@ static int __init rpmsg_init(void)
 	}
 	return ret;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+core_initcall(rpmsg_init);
+#else
 postcore_initcall(rpmsg_init);
+#endif
 
 static void __exit rpmsg_fini(void)
 {

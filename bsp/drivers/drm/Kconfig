@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "DRM Drivers"
+	depends on AW_BSP
+
+config AW_DRM
+	tristate "DRM Support for Allwinner SoCs"
+	depends on DRM && AW_BSP
+	select DRM_KMS_HELPER
+	select DRM_KMS_CMA_HELPER
+	select DRM_KMS_DMA_HELPER
+	select DRM_GEM_DMA_HELPER
+	select DRM_DISPLAY_HELPER
+	select VIDEOMODE_HELPERS
+	default n
+
+config AW_DRM_FB_HW_CHANNEL
+	int "FB hardware channel"
+	default 1
+	help
+		FB hardware channel for display engine
+		Channel 0 is reserved for video
+		Channel 1 is for UI FB by default
+
+config AW_DRM_FB_LOGO_FORMAT
+	int "FB logo format when no bootlogo"
+	default 32
+	help
+		Pixel format for framebuffer when there is no boot logo
+		Only used when UBoot does not pass logo info to kernel
+		32 means ARGB8888 (default)
+		24 means RGB888
+		16 means RGB565
+
+config AW_DRM_DE
+	bool "Support Sunxi Display_Engine(DE)"
+	depends on AW_DRM
+	default y
+	help
+		If you want use DE of Version 35X, select it.
+
+config AW_DRM_DE_OFFLINE_MODE
+	bool "Support Sunxi Display_Engine(DE) Offline Mode"
+	depends on AW_DRM_DE
+	default n
+	help
+		If you want use DE offline mode and DE support offline mode, select it
+
+config AW_DRM_DE_SMBL
+	bool "Support Smart Backlight (SMBL)"
+	depends on AW_DRM_DE
+	default n
+	help
+	  Enable Smart Backlight module for adaptive backlight control.
+
+config AW_DRM_DE_CDC
+	bool "Enable CDC (Color Data Converter) module"
+	depends on AW_DRM_DE
+	default n
+	help
+	  Enable CDC module for color space conversion and tone mapping.
+	  CDC is required for HDR10/HLG content conversion support.
+
+config AW_DRM_DE_HDR_SUPPORT
+	bool "Enable HDR tone mapping support"
+	depends on AW_DRM_DE_CDC
+	default n
+	help
+	  Enable CDC HDR tone mapping for HDR10/HLG content conversion.
+	  This enables HDR lookup tables and GTM (Global Tone Mapping) processing.
+
+config AW_DRM_DE_PQ_MODULES
+	bool "Enable PQ processing modules"
+	depends on AW_DRM_DE
+	default y
+	help
+	  Enable image quality processing modules including SNR, Sharp, DCI, DLC, FCM, Deband and Dither.
+
+# remove it after both tcon_lcd/tcon_tv ready?
+config AW_DRM_TCON
+	bool "Support Timing Controller(TCON)"
+	depends on AW_DRM
+	default y
+	help
+		If you want use TCON, select it.
+
+config AW_DRM_BOOT_COLORBAR
+	int "Boot which Colorbar when Kernel Boot."
+	depends on AW_DRM_TCON
+	default 0
+	range 0 7
+	help
+		If you need Colobar in kernel boot, select it.
+
+menuconfig AW_DRM_TCON_TV_SELECT
+	bool "Support Timing Controller(TCON_TVs)"
+	depends on AW_DRM
+	default y
+	help
+		If you want use TCON_TV, select it.
+
+config AW_DRM_TCON_TV
+	bool "Support Timing Controller(TCON_TV)"
+	depends on AW_DRM_TCON_TV_SELECT
+	default y
+	help
+		If you want use TCON_TV default model, select it.
+
+config AW_DRM_TCON_TV_110
+	bool "Support Timing Controller(TCON_TV_110)"
+	depends on AW_DRM_TCON_TV_SELECT
+	default n
+	help
+		If you want use TCON_TV_110, select it.
+
+config AW_DRM_TCON_TV_200
+	bool "Support Timing Controller(TCON_TV_200)"
+	depends on AW_DRM_TCON_TV_SELECT
+	default n
+	help
+		If you want use TCON_TV_200, select it.
+
+config AW_DRM_TCON_TOP
+	bool "Support TCON TOP"
+	depends on AW_DRM
+	default y
+	help
+		If you want use TCON TOP, select it.
+
+config AW_DRM_LVDS
+	bool "Support LVDS Output"
+	depends on AW_DRM
+	select GENERIC_PHY
+	default n
+	help
+		If you want use lvds, select it.
+
+config AW_DRM_RGB
+	bool "Support RGB Output"
+	depends on AW_DRM
+	select GENERIC_PHY
+	default n
+	help
+		If you want use rgb, select it.
+
+config AW_DRM_DSI
+	bool "Support DSI Output"
+	depends on AW_DRM
+	select DRM_MIPI_DSI
+	select GENERIC_PHY
+	select GENERIC_PHY_MIPI_DPHY
+	default n
+	help
+		If you want lcd-dsi output for drm driver, select it.
+
+config AW_DRM_HDMI_TX
+	tristate "Support Hdmi Output"
+	depends on AW_DRM
+	select DRM_DISPLAY_HDCP_HELPER
+	select DRM_DISPLAY_HDMI_HELPER
+	default n
+	help
+		If you want hdmi output for drm driver, select it.
+
+config AW_DRM_HDMI14
+	bool "Support HDMI1.4 Output"
+	depends on AW_DRM_HDMI_TX
+	default n
+	help
+		If you want hdmi1.4 output for drm driver, select it.
+
+config AW_DRM_HDMI20
+	bool "Support HDMI2.0 Output"
+	depends on AW_DRM_HDMI_TX
+	default n
+	select CEC_CORE
+	select CEC_NOTIFIER
+	help
+		If you want hdmi2.0 output for drm driver, select it.
+
+config AW_DRM_HDMI21
+	bool "Support HDMI2.1 Output"
+	depends on AW_DRM_HDMI_TX
+	default n
+	select CEC_CORE
+	select CEC_NOTIFIER
+	help
+		If you want hdmi2.1 output for drm driver, select it.
+
+config AW_DRM_TVE
+	bool "Support TV Output"
+	depends on AW_DRM
+	default n
+    help
+		If you want TV/CVBS output for drm driver, select it.
+
+
+menuconfig AW_DRM_EDP
+	bool "Support eDP Output"
+	depends on AW_DRM
+	select VIDEOMODE_HELPERS
+	select DRM_DISPLAY_HDCP_HELPER
+	default n
+	help
+		If you want edp/dp output for drm driver, select it.
+
+config AW_DRM_EDP_CONTROLLER_USED
+	def_bool n
+	depends on (AW_DRM_EDP)
+	default n
+	help
+		Selected when aw edp phy used.
+
+config AW_DRM_EDP_HDCP_USED
+	bool "Enable EDP HDCP support"
+	def_bool n
+	depends on (AW_DRM_EDP)
+	select AW_DRM_DP_HDCP
+	default n
+	help
+		Selected when aw dp hdcp used.
+
+config AW_DRM_DP_HDCP
+	def_bool n
+	bool "Support HDCP For DisplayPort"
+	depends on (AW_DRM_EDP_HDCP_USED)
+	select CRYPTO_SHA256
+	select CRYPTO_SHA1
+	select CRYPTO_AES
+	default n
+	help
+		Selected when hdcp need authenticate by software.
+
+config AW_DRM_INNO_EDP13
+	bool "Support inno edp 1.3 controller"
+	depends on AW_DRM_EDP
+	select AW_DRM_EDP_CONTROLLER_USED
+	default n
+	help
+		If you want inno edp 1.3 as edp controller, select it.
+
+config AW_DRM_TRILINEAR_EDP14
+	bool "Support trilinear edp 1.4 controller"
+	depends on AW_DRM_EDP
+	select AW_DRM_EDP_CONTROLLER_USED
+	default n
+	help
+		If you want trilinear edp 1.4 as edp controller, select it.
+
+config AW_DRM_RPMSG
+	bool "Support drm rpmsg with rtos core"
+	depends on (AW_DRM)
+	select RPMSG
+	default n
+	help
+		If you want rpmsg communicate with rtos core, select it.
+
+config AW_DRM_PANIC_PRINTF
+	bool "Support DRM panic printf"
+	depends on AW_DRM
+	default n
+	help
+	  Enable DRM panic-level printf for debugging critical display issues.
+	  If you need detailed panic-time output from the DRM driver, say Y.
+
+menuconfig AW_DRM_BRIDGE
+	bool "Support DRM Bridge"
+	depends on AW_DRM
+	default n
+	help
+		If you want support bridge function for drm driver, select it.
+
+config SUNXI_SIMPLE_DRM_BRIDGE
+	bool "sunxi simple drm bridge"
+	depends on AW_DRM_BRIDGE
+	default n
+	help
+		If you want to support sunxi simple drm bridge, select it.
+
+config AW_DRM_BRIDGE_LT8711
+	bool "Support LT8711 DP To HDMI Output"
+	depends on AW_DRM_BRIDGE
+	default n
+	help
+		If you want support LT8711 output for drm driver, select it.
+
+config AW_DRM_BRIDGE_GM7123
+	bool "Support GM7123 RGB To VGA Output"
+	depends on AW_DRM_BRIDGE
+	default n
+	help
+		If you want support GM7123 output for drm driver, select it.
+
+menu "sunxi drm panels select"
+	depends on AW_DRM
+source "$(BSP_TOP)drivers/drm/panel/Kconfig"
+endmenu
+
+source "$(BSP_TOP)drivers/drm/phy/Kconfig"
+
+endmenu

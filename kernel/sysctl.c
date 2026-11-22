@@ -2043,6 +2043,24 @@ static struct ctl_table kern_table[] = {
 		.extra2		= SYSCTL_INT_MAX,
 	},
 #endif
+#if defined(CONFIG_DEFERRED_DEV)
+	{
+		.procname	= "deferred_device",
+		.data		= NULL,
+		.maxlen		= sizeof(unsigned long),
+		.mode		= 0644,
+		.proc_handler	= deferred_device_sysctl_handler,
+	},
+#endif
+#if defined(CONFIG_DEFERRED_RUN)
+	{
+		.procname	= "deferred_fn",
+		.data		= NULL,
+		.maxlen		= sizeof(unsigned long),
+		.mode		= 0644,
+		.proc_handler	= deferred_fn_sysctl_handler,
+	},
+#endif
 	{ }
 };
 

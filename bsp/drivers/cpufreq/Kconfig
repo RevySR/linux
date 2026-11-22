@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+source "$(BSP_TOP)drivers/cpufreq/cpufreq-linux-$(VERSION).$(PATCHLEVEL)/Kconfig"
+
+config AW_VF_FOR_T153
+        tristate "VF for T153 Soc"
+        default n
+        help
+            if say Y here, you can use vf for T153 Soc

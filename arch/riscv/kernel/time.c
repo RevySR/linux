@@ -12,9 +12,12 @@
 #include <asm/sbi.h>
 #include <asm/processor.h>
 #include <asm/timex.h>
+#include <asm/fixmap.h>
 
 unsigned long riscv_timebase __ro_after_init;
 EXPORT_SYMBOL_GPL(riscv_timebase);
+
+static void __iomem *timestamp_base;
 
 void __init time_init(void)
 {
@@ -45,4 +48,28 @@ void __init time_init(void)
 	timer_probe();
 
 	tick_setup_hrtimer_broadcast();
+}
+
+u64 get_timestamp64(void)
+{
+	u32 *reg;
+	u32 lo, hi;
+
+	if (unlikely(!timestamp_base))
+		timestamp_base = (void __iomem *)fix_to_virt(FIX_EARLYTS_MEM_BASE);
+
+#ifdef CONFIG_JIFFIES_THEAD_CLOCKSOURCE
+	reg = (u32 *)(timestamp_base + 4);
+	lo = *(u32 *)(timestamp_base);
+	lo |= (1 << 1);
+	*(u32 *)(timestamp_base) = lo;
+#else
+	reg = (u32 *)timestamp_base;
+#endif
+	do {
+		hi = reg[1];
+		lo = reg[0];
+	} while (hi != reg[1]);
+
+	return ((u64)hi << 32) | (u64)lo;
 }

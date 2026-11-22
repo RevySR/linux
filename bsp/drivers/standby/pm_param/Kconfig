@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config AW_STANDBY_PM_PARAM
+	tristate "Allwinner PM Param Support"
+	default n
+	help
+	  Say y here if you want to support DRAM suspend functionality
+	  through the PM Param driver. This enables the system to
+	  put DRAM into low-power states during standby operations,
+	  communicating with remote processors or share menory.
+	  When in doubt, say "N".
+
+if AW_STANDBY_PM_PARAM
+choice
+	prompt "Allwinner PM Param Driver"
+	default AW_STANDBY_PM_PARAM_SUN252IW1
+	depends on AW_STANDBY_PM_PARAM
+
+config AW_STANDBY_PM_PARAM_SUN252IW1
+	bool "sun252iw1"
+	depends on AW_STANDBY_PM_MSGBOX
+
+endchoice
+endif

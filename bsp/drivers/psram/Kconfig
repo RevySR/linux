@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menu "PSRAM Drivers"
+	depends on AW_BSP
+
+config SUNXI_PSRAM
+	tristate "PSRAM GPIO pin reservation"
+	depends on AW_BSP && PINCTRL
+	help
+	  Reserve PSRAM GPIO pins via pinctrl to prevent other drivers
+	  from claiming them. PSRAM is initialized by SPL; this driver
+	  only holds the pin configuration.
+
+	  Say Y if your board has PSRAM connected.
+
+endmenu

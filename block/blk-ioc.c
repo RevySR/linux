@@ -450,4 +450,8 @@ static int __init blk_ioc_init(void)
 			sizeof(struct io_context), 0, SLAB_PANIC, NULL);
 	return 0;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+core_initcall(blk_ioc_init);
+#else
 subsys_initcall(blk_ioc_init);
+#endif

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config AW_AMP_ROOTFS
+	bool "Allwinner AMP Rootfs Support"
+	depends on !BLK_DEV_INITRD
+	default n
+	help
+	  This option enables support for Allwinner AMP (Asymmetric Multi-Processing) rootfs.
+	  The driver handles cpio format rootfs images and loads file contents into
+	  the page cache for faster access. It's primarily used in AMP scenarios
+	  where a secondary processor needs access to a lightweight root filesystem.

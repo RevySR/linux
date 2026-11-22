@@ -1078,6 +1078,30 @@ static inline bool device_supports_offline(struct device *dev)
 	return dev->bus && dev->bus->offline && dev->bus->online;
 }
 
+#if IS_ENABLED(CONFIG_DEFERRED_DEV)
+extern int deferred_dev_add_by_name(const char *dev_name);
+extern void flush_deferred_device(void);
+extern void wait_for_deferred_device(void);
+#ifdef CONFIG_SYSCTL
+extern int deferred_device_sysctl_handler(struct ctl_table *table, int write,
+			  void __user *__buffer, size_t *lenp, loff_t *ppos);
+#endif
+#else
+static inline int deferred_dev_add_by_name(const char *dev_name) { return -ENOSYS; }
+static inline void flush_deferred_device(void) { }
+static inline void wait_for_deferred_device(void) { }
+#endif /* CONFIG_DEFERRED_DEV */
+
+#if IS_ENABLED(CONFIG_DEFERRED_RUN)
+extern void deferred_run(int (*fn)(void *), void *arg, const char *fmt, ...);
+#ifdef CONFIG_SYSCTL
+extern int deferred_fn_sysctl_handler(struct ctl_table *table, int write,
+			  void __user *__buffer, size_t *lenp, loff_t *ppos);
+#endif
+#else
+static inline void deferred_run(int (*fn)(void *), void *arg, const char *fmt, ...) { }
+#endif /* CONFIG_DEFERRED_RUN */
+
 #define __device_lock_set_class(dev, name, key)                        \
 do {                                                                   \
 	struct device *__d2 __maybe_unused = dev;                      \

@@ -1,0 +1,573 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "sensor driver select"
+	depends on AW_VIDEO_SUNXI_VIN
+
+config SENSOR_AR0238
+	tristate "use ar0238 driver"
+	default n
+
+config SENSOR_AR0238_HISPI
+	tristate "use ar0238_hispi driver"
+	default n
+
+config SENSOR_BF30A2
+	tristate "use bf30a2 driver"
+	default n
+
+config SENSOR_C2390A
+	tristate "use c2390a driver"
+	default n
+
+config SENSOR_C2398
+	tristate "use c2398 driver"
+	default n
+
+config SENSOR_C2399
+	tristate "use c2399 driver"
+	default n
+
+config SENSOR_C2590
+	tristate "use c2590 driver"
+	default n
+
+config SENSOR_CV2005
+	tristate "use CV2005 driver"
+	default n
+
+config SENSOR_CV2005_USE_SAME_PWDN
+	bool "cv2005 use same pwdn"
+	depends on SENSOR_CV2005
+	default n
+
+config SENSOR_CV2003
+	tristate "use CV2003 driver"
+	default n
+
+config SENSOR_CV2003_ONE_LANE_MIPI
+	bool "use CV2003_mipi one lane"
+	depends on SENSOR_CV2003
+	default n
+
+config SENSOR_CV2003_ONE_LANE_RAW8_MIPI
+	bool "use CV2003_mipi raw8 one lane"
+	depends on SENSOR_CV2003_ONE_LANE_MIPI
+	default n
+
+config SENSOR_CV2003_VSYNC_MODE
+	bool "use CV2003_mipi vsync mode"
+	depends on SENSOR_CV2003_ONE_LANE_MIPI
+	default n
+
+config SENSOR_CV2003_SM_VSYNC_MODE
+	bool "use CV2003_mipi sm vsync one lane"
+	depends on SENSOR_CV2003_ONE_LANE_MIPI
+	default n
+
+config SENSOR_CV2003_STREAMON_TOGETHER
+	bool "set CV2003_mipi streamon together"
+	depends on SENSOR_CV2003_SM_VSYNC_MODE
+	default n
+
+config SENSOR_CV5003
+	tristate "use CV5003 driver"
+	default n
+
+config SENSOR_CV4007
+	tristate "use cv4007_mipi driver"
+	default n
+
+config SENSOR_CV4007_PSRAM_SIZE
+	int "cv4007_mipi psram size in MB"
+	depends on SENSOR_CV4007
+	default 32
+	help
+	  Specify the PSRAM size in MB for cv4007_mipi sensor. Default is 32MB.
+
+config SENSOR_CV8002
+	tristate "use CV8002 driver"
+	default n
+
+config SENSOR_F37P
+	tristate "use f37p driver"
+	default n
+
+config SENSOR_GC02M1
+	tristate "use gc02m1 driver"
+	default n
+
+config SENSOR_GC02M1B
+	tristate "use gc02m1b driver"
+	default n
+
+config SENSOR_GC02M2
+	tristate "use gc02m2 driver"
+	default n
+
+config SENSOR_GC030A
+	tristate "use gc030a driver"
+	default n
+
+config SENSOR_GC0310
+	tristate "use gc0310 driver"
+	default n
+
+config SENSOR_GC05A2
+	tristate "use gc05a2 driver"
+	default n
+
+config SENSOR_GC08A3
+	tristate "use gc08a3 driver"
+	default n
+
+config SENSOR_GC13A2
+	tristate "use gc13a2 driver"
+	default n
+
+config SENSOR_GC1084_MIPI
+	tristate "use gc1084_mipi driver"
+	default n
+
+config SENSOR_GC1084_8BIT_MIPI
+	bool "use gc1084_mipi 8bit"
+	depends on SENSOR_GC1084_MIPI
+	default n
+
+config SENSOR_GC1084_MIPI_USE_SAME_TWI
+	bool "use gc1084_mipi use same twi and work together"
+	depends on SENSOR_GC1084_MIPI
+	default n
+
+config SENSOR_GC20C3_MIPI
+	tristate "use gc20c3_mipi driver"
+	default n
+
+config SENSOR_GC2053_MIPI
+	tristate "use gc2053_mipi driver"
+	default n
+
+config SENSOR_GC2083_MIPI
+	tristate "use gc2083_mipi driver"
+	default n
+
+config SENSOR_GC2083_ONE_LANE_MIPI
+	bool "use gc2083_mipi one lane"
+	depends on SENSOR_GC2083_MIPI
+	default n
+
+config SENSOR_GC2083_VSYNC_MODE
+	bool "use gc2083_mipi usr master-slave mode"
+	depends on SENSOR_GC2083_MIPI
+	default n
+
+config SENSOR_GC2083_MIPI_USE_SAME_TWI
+	bool "use GC2083_mipi use same twi and work together for three sensor"
+	depends on SENSOR_GC2083_MIPI
+	default n
+
+config SENSOR_GC2083_VC_MIPI
+	tristate "use gc2083_mipi VC driver for four sensor"
+	default n
+
+config SENSOR_GC2083_VC_ONE_LANE_MIPI
+	bool "use gc2083_mipi one lane for vcmode "
+	depends on SENSOR_GC2083_VC_MIPI
+	default n
+
+config SENSOR_GC2083_VC_VSYNC_MODE
+	bool "use gc2083_mipi usr vc master-slave mode"
+	depends on SENSOR_GC2083_VC_MIPI
+	default n
+
+config SENSOR_GC2083_VC_MIPI_USE_SAME_TWI
+	bool "use GC2083_mipi use same twi and work together for three sensor"
+	depends on SENSOR_GC2083_VC_MIPI
+
+config SENSOR_GC2093_MIPI
+	tristate "use gc2093_mipi driver"
+	default n
+
+config SENSOR_GC2145
+	tristate "use gc2145 driver"
+	default n
+
+config SENSOR_GC2355
+	tristate "use gc2355 driver"
+	default n
+
+config SENSOR_GC2385
+	tristate "use gc2385 driver"
+	default n
+
+config SENSOR_GC2590
+	tristate "use gc2590 driver"
+	default n
+
+config SENSOR_GC4053
+	tristate "use gc4053 driver"
+	default n
+
+config SENSOR_GC4602
+	tristate "use gc4602 driver"
+	default n
+
+config SENSOR_GC4663
+	tristate "use gc4663 driver"
+	default n
+
+config SENSOR_GC4683
+	tristate "use gc4683 driver"
+	default n
+
+config SENSOR_GC5024
+	tristate "use gc5024 driver"
+	default n
+
+config SENSOR_GC5025
+	tristate "use gc5025 driver"
+	default n
+
+config SENSOR_GC5035
+	tristate "use gc5035 driver"
+	default n
+
+config SENSOR_GC6133
+	tristate "use gc6133 driver"
+	default n
+
+config SENSOR_GC6153
+	tristate "use gc6153 driver"
+	default n
+
+config SENSOR_GC6613
+	tristate "use gc6613 driver"
+	default n
+
+config SENSOR_GC8613
+	tristate "use gc8613 driver"
+	default n
+
+config SENSOR_GC8613_TWO_LANE_MIPI
+	bool "use gc8613_mipi one lane"
+	depends on SENSOR_GC8613
+	default n
+
+config SENSOR_IMX214
+	tristate "use imx214 driver"
+	default n
+
+config SENSOR_IMX219
+	tristate "use imx219 driver"
+	default n
+
+config SENSOR_IMX219_2LANE
+	tristate "use imx219_2lane driver"
+	default n
+
+config SENSOR_IMX258
+	tristate "use imx258 driver"
+	default n
+
+config SENSOR_IMX274_SLVDS
+	tristate "use imx274_slvds driver"
+	default n
+
+config SENSOR_IMX278_2LANE
+	tristate "use imx278_2lane driver"
+	default n
+
+config SENSOR_IMX278
+	tristate "use imx278 driver"
+	default n
+
+config SENSOR_IMX291_DVP
+	tristate "use imx291_dvp driver"
+	default n
+
+config SENSOR_IMX291
+	tristate "use imx291 driver"
+	default n
+
+config SENSOR_IMX317
+	tristate "use imx317 driver"
+	default n
+
+config SENSOR_IMX319
+	tristate "use imx319 driver"
+	default n
+
+config SENSOR_IMX326
+	tristate "use imx326 driver"
+	default n
+
+config SENSOR_IMX335
+	tristate "use imx335 driver"
+	default n
+
+config SENSOR_IMX388D
+	tristate "use imx388d driver"
+	default n
+
+config SENSOR_IMX351
+	tristate "use imx351 driver"
+	default n
+
+config SENSOR_IMX386_2LANE
+	tristate "use imx386_2lane driver"
+	default n
+
+config SENSOR_IMX386
+	tristate "use imx386 driver"
+	default n
+
+config SENSOR_IMX477
+	tristate "use imx477 driver"
+	default n
+
+config SENSOR_IMX662
+	tristate "use imx662 driver"
+	default n
+
+config SENSOR_IMX675
+	tristate "use imx675 driver"
+	default n
+
+config SENSOR_IMX681
+	tristate "use imx681 driver"
+	default n
+
+config SENSOR_IMX766
+	tristate "use imx766 driver"
+	default n
+
+config SENSOR_LT6911C
+	tristate "use lt6911c driver"
+	default n
+
+config SENSOR_LT7911D
+	tristate "use lt7911d driver"
+	default n
+
+config SENSOR_NVP6134
+	tristate "use nvp6134 driver"
+	default n
+
+config SENSOR_NVP6158C
+	tristate "use nvp6158c driver"
+	default n
+
+menu "select nvp6158c mode"
+	depends on SENSOR_NVP6158C
+
+choice
+	prompt "select nvp6158c mode"
+	default NVP6158C_DEFAULT
+
+config NVP6158C_1080P_4CH_V2_SETTING
+	bool "use nvp6158c 1080p 4ch v2 setting"
+
+config NVP6158C_720P_2CH_SETTING
+	bool "use nvp6158c 720p 2ch setting"
+
+config NVP6158C_DEFAULT
+	bool "use nvp6158c default setting"
+endchoice
+
+choice
+	prompt "select bt656 or bt1120"
+	default BT1120
+
+config BT1120
+	bool "use bt1120 fmt"
+config BT656
+	bool "use bt656 fmt"
+endchoice
+endmenu
+
+config SENSOR_NVP6324
+	tristate "use nvp6324 driver"
+	default n
+
+config SENSOR_OS02G10_DVP
+	tristate "use os02g10_dvp driver"
+	default n
+
+config SENSOR_OV02A10
+	tristate "use ov02a10 driver"
+	default n
+
+config SENSOR_OV13850
+	tristate "use ov13850 driver"
+	default n
+
+config SENSOR_OV13B10
+	tristate "use ov13b10 driver"
+	default n
+
+config SENSOR_OV2680
+	tristate "use ov2680 driver"
+	default n
+
+config SENSOR_OV2710
+	tristate "use ov2710 driver"
+	default n
+
+config SENSOR_OV2718
+	tristate "use ov2718 driver"
+	default n
+
+config SENSOR_OV2775
+	tristate "use ov2775 driver"
+	default n
+
+config SENSOR_OV5640
+	tristate "use ov5640 driver"
+	default n
+
+config SENSOR_OV5648_MIPI
+    tristate "use ov5648_mipi driver"
+    default n
+
+config SENSOR_OV5675
+	tristate "use ov5675 driver"
+	default n
+
+config SENSOR_OV5695
+	tristate "use ov5695 driver"
+	default n
+
+config SENSOR_OV8856
+	tristate "use ov8856 driver"
+	default n
+
+config SENSOR_OV8858_R2A_4LANE
+	tristate "use ov8858_r2a_4lane driver"
+	default n
+
+config SENSOR_OV8865
+	tristate "use ov8865 driver"
+	default n
+
+config SENSOR_OV7251
+	tristate "use ov7251 driver"
+	default n
+
+config SENSOR_PTN
+	tristate "use ptn driver"
+	default n
+
+config SENSOR_RN6854M
+	tristate "use rn6854m driver"
+	default n
+
+config SENSOR_S5K3H5XA
+	tristate "use s5k3h5xa driver"
+	default n
+
+config SENSOR_S5K3L2
+	tristate "use s5k3l2 driver"
+	default n
+
+config SENSOR_S5K5E8
+	tristate "use s5k5e8 driver"
+	default n
+
+config SENSOR_SC035HGS
+	tristate "use sc035hgs driver"
+	default n
+
+config SENSOR_SC2232
+	tristate "use sc2232 driver"
+	default n
+
+config SENSOR_SC231HAI_MIPI
+	tristate "use sc231hai_mipi driver"
+	default n
+
+config SENSOR_SC235HAI_MIPI
+	tristate "use sc235hai_mipi driver"
+	default n
+
+config SENSOR_SC2336_MIPI
+	tristate "use sc2336_mipi driver"
+	default n
+
+config SENSOR_SC2336P_MIPI
+	tristate "use sc2336p_mipi driver"
+	default n
+
+config SENSOR_SC2337P_MIPI
+	tristate "use sc2337p_mipi driver"
+	default n
+
+config SENSOR_SC2337P_ONE_LANE_MIPI
+	bool "use sc2337p_mipi one lane"
+	depends on SENSOR_SC2337P_MIPI
+	default n
+
+config SENSOR_SC2356_MIPI
+	tristate "use sc2356_mipi driver"
+	default n
+
+config SENSOR_SC3336_MIPI
+	tristate "use sc3336_mipi driver"
+	default n
+
+config SENSOR_SC485SL_MIPI
+	tristate "use sc485sl_mipi driver"
+	default n
+
+config SENSOR_SC485SL_RAW12_4LANE_MIPI
+	bool "use sc485sl_mipi raw12 4lane"
+	depends on SENSOR_SC485SL_MIPI
+	default n
+
+config SENSOR_SC635HAI_MIPI
+	tristate "use sc635hai_mipi driver"
+	default n
+
+config SENSOR_SC285SL_MIPI
+	tristate "use sc285sl_mipi driver"
+	default n
+
+config SENSOR_SC533HAI_MIPI
+	tristate "use sc533hai_mipi driver"
+	default n
+
+config SENSOR_SC533HAI_TWO_LANE_MIPI
+	bool "use SC533HAI_mipi two lane (default:4lane)"
+	depends on SENSOR_SC533HAI_MIPI
+	default n
+
+config SENSOR_SP5409
+	tristate "use sp5409 driver"
+	default n
+
+config SENSOR_TC358743XBG
+	tristate "use tc358743xbg driver"
+	default n
+
+config SENSOR_TP2815
+	tristate "use tp2815 driver"
+	default n
+
+config SENSOR_TP9930
+	tristate "use tp9930 driver"
+	default n
+
+config SENSOR_TP9950
+	tristate "use tp9950 driver"
+	default n
+
+config SENSOR_MS7200
+	tristate "use ms7200 driver"
+	default n
+
+config SENSOR_RK628F
+	tristate "use rk628f driver"
+	default n
+
+config SENSOR_GSV1127E
+	tristate "use gsv1127e driver"
+	default n
+
+endmenu

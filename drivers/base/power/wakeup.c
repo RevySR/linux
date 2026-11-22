@@ -407,7 +407,7 @@ void device_wakeup_arm_wake_irqs(void)
 
 	srcuidx = srcu_read_lock(&wakeup_srcu);
 	list_for_each_entry_rcu_locked(ws, &wakeup_sources, entry)
-		dev_pm_arm_wake_irq(ws->wakeirq);
+		aw_measure_time_name(dev_pm_arm_wake_irq(ws->wakeirq), ws->name);
 	srcu_read_unlock(&wakeup_srcu, srcuidx);
 }
 
@@ -423,7 +423,7 @@ void device_wakeup_disarm_wake_irqs(void)
 
 	srcuidx = srcu_read_lock(&wakeup_srcu);
 	list_for_each_entry_rcu_locked(ws, &wakeup_sources, entry)
-		dev_pm_disarm_wake_irq(ws->wakeirq);
+		aw_measure_time_name(dev_pm_disarm_wake_irq(ws->wakeirq), ws->name);
 	srcu_read_unlock(&wakeup_srcu, srcuidx);
 }
 

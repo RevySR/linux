@@ -14,6 +14,8 @@
 #include <linux/slab.h>
 #include <linux/ctype.h>
 #include <linux/security.h>
+#include <linux/sched/task.h>
+#include <linux/sched/clock.h>
 
 #ifdef CONFIG_SYSFS
 /* Protects all built-in parameters, modules use their own param_lock */
@@ -846,8 +848,16 @@ static void __init param_sysfs_builtin(void)
 			strcpy(modname, "kernel");
 			name_len = 0;
 		} else {
+#ifndef CONFIG_DISCARD_BUILTIN_PARAM
 			name_len = dot - kp->name + 1;
 			strscpy(modname, kp->name, name_len);
+#else
+			name_len = dot - kp->name + 1;
+			if (unlikely((name_len == 7 && !strncmp(kp->name, "printk", 6))))
+				strlcpy(modname, kp->name, name_len);
+			else
+				continue;
+#endif /* CONFIG_DISCARD_BUILTIN_PARAM */
 		}
 		kernel_add_sysfs_param(modname, kp, name_len);
 	}
@@ -862,6 +872,7 @@ ssize_t __modver_version_show(struct module_attribute *mattr,
 	return scnprintf(buf, PAGE_SIZE, "%s\n", vattr->version);
 }
 
+#ifndef CONFIG_DISCARD_BUILTIN_PARAM
 extern const struct module_version_attribute __start___modver[];
 extern const struct module_version_attribute __stop___modver[];
 
@@ -881,6 +892,7 @@ static void __init version_sysfs_builtin(void)
 		}
 	}
 }
+#endif /* CONFIG_DISCARD_BUILTIN_PARAM */
 
 /* module-related sysfs stuff */
 
@@ -982,8 +994,10 @@ static int __init param_sysfs_builtin_init(void)
 	if (!module_kset)
 		return -ENOMEM;
 
+#ifndef CONFIG_DISCARD_BUILTIN_PARAM
 	version_sysfs_builtin();
-	param_sysfs_builtin();
+#endif
+	aw_measure_time(param_sysfs_builtin());
 
 	return 0;
 }

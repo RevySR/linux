@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "TVIN Drivers"
+config AW_HRC
+        tristate "HRC Support for Allwinner SoCs"
+        default n
+        select MEDIA_SUPPORT
+        select VIDEOBUF2_DMA_CONTIG
+        select VIDEO_V4L2_SUBDEV_API
+        help
+          Support for sunxi platform HDMI Rx Capture engine,
+          this module is used to capture HDMI RX images to DDR
+          for image display or other image processing work.
+
+          To compile this driver as a module, choose M here.
+          If you are not sure whether the platform supports it, choose N here.
+
+config AW_VIDEO_SUNXI_HDMIRX
+	tristate "sunxi hdmirx driver"
+	default n
+	help
+          Support for sunxi platform HDMI Rx ,
+          this module is used to send signal and buffer to hrc
+
+          To compile this driver as a module, choose M here.
+          If you are not sure whether the platform supports it, choose N here.
+
+config AW_TVIN_SYS
+	tristate "Support TVIN SYS top driver"
+	default n
+	help
+    If you want use TVIN SYS model, select it.
+
+choice
+    prompt "HDMIRX CEC and EDID Implementation"
+    default AW_VIDEO_SUNXI_HDMIRX_ARM
+    depends on AW_VIDEO_SUNXI_HDMIRX
+
+    config AW_VIDEO_SUNXI_HDMIRX_ARISC
+        bool "HDMIRX ARISC (CEC and EDID on CPUS)"
+        help
+          Select this if CEC and EDID modules run on CPUS.
+          Say N if CEC and EDID modules run on ARM.
+
+    config AW_VIDEO_SUNXI_HDMIRX_ARM
+        bool "HDMIRX ARM (CEC and EDID on ARM)"
+        help
+          Select this if CEC and EDID modules run on ARM.
+          Say N if CEC and EDID modules run on CPUS.
+endchoice
+
+config AW_VIDEO_SUNXI_HDMIRX_CEC
+    bool "HDMIRX CEC Support For ARM"
+    depends on AW_VIDEO_SUNXI_HDMIRX && AW_VIDEO_SUNXI_HDMIRX_ARM
+    default n
+    select CEC_CORE
+    select CEC_NOTIFIER
+    help
+      Enable CEC support when CEC and EDID modules run on ARM.
+      Requires AW_VIDEO_SUNXI_HDMIRX_ARM to be enabled.
+
+config AW_VIDEO_SUNXI_HDMIRX_HDCP22
+    bool "HDMIRX Hdcp22"
+    depends on AW_VIDEO_SUNXI_HDMIRX
+    select CRYPTO_SHA256
+    select CRYPTO_SHA1
+    select CRYPTO_AES
+    default n
+    help
+      Say Y here if you want to enable hdmirx hdcp22.
+      Say N here if you want to disable hdmirx hdcp22.
+
+menuconfig AW_VIDEO_SUNXI_HDMIRX_LOG_BUFFER
+        bool "HDMIRX Log Buffer"
+        depends on (AW_VIDEO_SUNXI_HDMIRX)
+        default y
+        help
+          Say Y here if you want to enable hdmirx log buffer.
+          Say N here if you want to disable hdmirx log buffer.
+          If unsure, say N
+endmenu

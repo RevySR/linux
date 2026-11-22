@@ -630,7 +630,11 @@ static int __init of_platform_default_populate_init(void)
 
 	return 0;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+postcore_initcall_sync(of_platform_default_populate_init);
+#else
 arch_initcall_sync(of_platform_default_populate_init);
+#endif
 
 static int __init of_platform_sync_state_init(void)
 {

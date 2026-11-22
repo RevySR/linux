@@ -1068,7 +1068,11 @@ static int __init rpmsg_init(void)
 
 	return ret;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO)
+core_initcall(rpmsg_init);
+#else
 subsys_initcall(rpmsg_init);
+#endif
 
 static void __exit rpmsg_fini(void)
 {

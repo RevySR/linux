@@ -1,0 +1,306 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright(c) 2020 - 2023 Allwinner Technology Co.,Ltd. All rights reserved. */
+
+#ifndef USERKERNELADAPTER_h
+#define USERKERNELADAPTER_h
+
+#ifdef CONFIG_AW_VIDEO_KERNEL_ENC
+//#include "ve_interface.h"
+#include <linux/kernel.h>
+#include <linux/string.h>
+#include <linux/slab.h>
+#include <linux/vmalloc.h>
+#include <linux/mutex.h>
+#include <linux/delay.h>
+#include <linux/semaphore.h>
+#include <linux/errno.h>
+#include <linux/kthread.h>
+#include <linux/atomic.h>
+
+// #include "sc_interface.h"
+#include "cedar_ve.h"
+
+int kernel_write_file(unsigned char *data0, int size0, unsigned char *data1, int size1, char *file_name);
+int kernel_write_file_fd(const void *data0, size_t size0, const void *data1, size_t size1, struct file *filp);
+int kernel_mutex_init(struct mutex *p_mutex);
+int read_file_by_name(unsigned char *data0, int size0, char *file_name);
+int read_file_by_fd(void *buf, size_t size, struct file *filp, loff_t *offset);
+int check_device_exists(char *name);
+#define PRINTF printk
+
+#define MUTEX_STRUCT struct mutex
+#define SEM_STRUCT struct semaphore
+#define THREAD_STRUCT struct task_struct*
+#define MALLOC(size) kmalloc(size, GFP_KERNEL | __GFP_ZERO)
+#define MALLOC_BIG(size) vmalloc(size)
+#define CALLOC(num, size)  kcalloc(num, size, GFP_KERNEL)
+#if 1
+#define FREE(poiter) do {\
+	if (poiter) {\
+		kfree(poiter);\
+		poiter = NULL;\
+	} \
+} while (0)
+
+#define FREE_BIG(poiter) do {\
+	if (poiter) {\
+		vfree(poiter);\
+		poiter = NULL;\
+	} \
+} while (0)
+#else
+#define FREE(poiter) do {\
+	if (poiter) {\
+		logd("poiter 0x%px", poiter);\
+		kfree(poiter);\
+	poiter = NULL;\
+	} \
+} while (0)
+
+#define FREE_BIG(poiter) do {\
+	if (poiter) {\
+		vfree(poiter);\
+		poiter = NULL;\
+	} \
+} while (0)
+#endif
+#define THREAD_CREATE(p_thread, attr, func, arg, name) do { \
+	p_thread = kthread_run(func, (void *)arg, name); \
+} while (0)
+
+#define THREAD_JOIN(thread, pp_ret) kthread_stop(thread)
+
+#define DEF_STATIC_MUTEX(Mutex) DEFINE_MUTEX(Mutex)
+#define MUTEX_INIT(p_mutex, p_mutex_attr)  kernel_mutex_init(p_mutex)
+#define MUTEX_LOCK(p_mutex) mutex_lock(p_mutex)
+#define MUTEX_UNLOCK(p_mutex) mutex_unlock(p_mutex)
+#define MUTEX_DESTROY(p_mutex) mutex_destroy(p_mutex)
+
+#define SEM_INIT(p_sem, shared, value) sema_init(p_sem, value)
+#define SEM_POST(p_sem) up(p_sem)
+#define SEM_WAIT(p_sem) down(p_sem)
+#define SEM_TRYWAIT(p_sem) ({ \
+	int __ret = down_trylock(p_sem); \
+	if (__ret) { \
+		printk("err, ret %d\n", __ret); \
+	} \
+	__ret; \
+})
+#define SEM_GETVALUME(p_sem, cnt) ((*cnt) = (p_sem)->count)
+#define SEM_DESTROY(p_sem)
+
+#define FILE_STRUCT struct file
+
+static inline struct file *inline_filp_open(const char *path, int flags, umode_t mode)
+{
+	struct file *filp = filp_open(path, flags, 0644);
+	if (IS_ERR(filp)) {
+		pr_err("filp_open failed for %s: %ld\n", path, PTR_ERR(filp));
+		return filp;
+	}
+	return filp;
+}
+
+#define FLOOR(x) ((x) >= 0 ? (int)(x) : (int)((x)-1))
+
+#define FOPEN_W(name, arg) inline_filp_open(name, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+#define FOPEN_R(name, arg) inline_filp_open(name, O_RDONLY, 0644);
+#define FOPEN_A(name, arg) inline_filp_open(name, O_WRONLY | O_APPEND | O_CREAT | O_TRUNC, 0644);
+#define FWRITE(data, size, n, fd) do { \
+	if ((fd) != NULL) { \
+		kernel_write(fd, data, size * n, &fd->f_pos); \
+	} \
+} while (0)
+#define FCLOSE(p) do { \
+	if ((p) != NULL) { \
+		filp_close(p, NULL); \
+		(p) = NULL; \
+	} \
+} while (0)
+
+#define WRITE_FILE(data0, size0, data1, size1, file_name) kernel_write_file(data0, size0, data1, size1, file_name)
+#define WRITE_FILE_FD(data0, size0, data1, size1, fd) kernel_write_file_fd(data0, size0, data1, size1, fd)
+
+#define READ_FILE(data0, size0, file_name) read_file_by_name(data0, size0, file_name)
+#define READ_FILE_FD(data0, size0, fd, offset) read_file_by_fd(data0, size0, fd, offset)
+
+#define POPCOUNT(p_addr) popcount(p_addr)
+#define USLEEP(us) usleep_range(us, us + 10)
+
+#define ATOI(str) simple_strtol(str, NULL, 10)
+
+#ifndef VENC_SUPPORT_EXT_PARAM
+#define VENC_SUPPORT_EXT_PARAM 0
+
+typedef void *devfd_t;
+typedef void *ionfd_t;
+
+#define IOCTL(fd, cmd, arg) rt_cedardev_ioctl((devfd_t)fd, cmd, (unsigned long)arg)
+#endif
+
+#define ASSERT(cond) WARN_ON(!(cond))
+#define GET_PID() task_tgid_vnr(current)
+#define GET_TID() task_pid_vnr(current)
+#define FILE_EXIST(name) check_device_exists(name)
+
+typedef atomic_t			ATOMIC_INIT;
+#define ATOMIC_READ(v)		atomic_read(v)
+#define ATOMIC_INC(v)		atomic_inc(v)
+#define ATOMIC_DEC(v)		atomic_dec(v)
+#define ATOMIC_SET(v, i)	atomic_set(v, i)
+
+#else//not CONFIG_AW_VIDEO_KERNEL_ENC
+#include <pthread.h>
+#include <stdio.h>
+
+#define PRINTF printf
+#define MUTEX_STRUCT pthread_mutex_t
+#define SEM_STRUCT sem_t
+#define THREAD_STRUCT pthread_t
+#if 1
+#define MALLOC(size) malloc(size)
+#define MALLOC_BIG(size) malloc(size)
+#define CALLOC(num, size)  calloc(num, size)
+#else
+#define MALLOC_BIG CdcMalloc
+#define MALLOC CdcMalloc
+#define CALLOC CdcCalloc
+
+#define CdcMalloc(size)           (cdc_malloc((size), __FUNCTION__, __LINE__))
+#define CdcCalloc(elements, size) (cdc_calloc((elements), (size), __FUNCTION__, __LINE__))
+
+static inline void *cdc_malloc(unsigned int size, const char *file, unsigned int line)
+{
+	void *ptr = malloc (size);
+	if (size > 1024)
+		printf("malloc-size = %d, file = %s, line = %d\n", size, file, line);
+
+	return ptr;
+}
+
+static inline void *cdc_calloc(unsigned int elements, unsigned int size, const char *file, unsigned int line)
+{
+	void *ptr = calloc(elements, size);
+	if (size > 1024)
+		printf("elements = %d, calloc-size = %d, file = %s, line = %d\n", elements, size, file, line);
+	return ptr;
+}
+#endif
+
+#define FREE(poiter) do {\
+	if (poiter) {\
+		free(poiter);\
+		poiter = NULL;\
+	} \
+} while (0)
+
+#define FREE_BIG(poiter) do {\
+	if (poiter) {\
+		free(poiter);\
+		poiter = NULL;\
+	} \
+} while (0)
+
+#define THREAD_CREATE(thread, attr, func, arg, name) pthread_create(&thread, attr, func, (void *)arg)
+#define THREAD_JOIN(thread, pp_ret) pthread_join(thread, pp_ret)
+
+#define MUTEX_INIT(p_mutex, p_mutex_attr)  pthread_mutex_init(p_mutex, p_mutex_attr)
+#define MUTEX_LOCK(p_mutex) pthread_mutex_lock(p_mutex)
+#define MUTEX_UNLOCK(p_mutex) pthread_mutex_unlock(p_mutex)
+
+#define MUTEX_DESTROY(p_mutex) pthread_mutex_destroy(p_mutex)
+
+#define SEM_INIT(p_sem, shared, value) sem_init(p_sem, shared, value)
+#define SEM_POST(p_sem) sem_post(p_sem)
+#define SEM_WAIT(p_sem) sem_wait(p_sem)
+#define SEM_TRYWAIT(p_sem) sem_trywait(p_sem)
+#define SEM_GETVALUME(p_sem, cnt) sem_getvalue(p_sem, cnt)
+#define SEM_DESTROY(p_sem) sem_destroy(p_sem)
+
+#define FILE_STRUCT FILE
+
+static inline FILE_STRUCT *safe_fopen(const char *filename, const char *mode)
+{
+	FILE *fd = fopen(filename, mode);
+	if (fd == NULL) {
+		printf("open file err: %s\n", filename);
+	}
+	return fd;
+}
+#define FOPEN_W(name, arg) safe_fopen(name, "wb");
+#define FOPEN_R(name, arg) safe_fopen(name, "rb");
+#define FOPEN_A(name, arg) safe_fopen(name, "ab");
+#define FWRITE(data, size, n, fd) fwrite(data, size, n, fd)
+#define FCLOSE(p) do { if ((p) != NULL) { fclose(p); (p) = NULL; } } while (0)
+
+#define WRITE_FILE(data0, size0, data1, size1, file_name) user_write_file(data0, size0, data1, size1, file_name)
+#define WRITE_FILE_FD(data0, size0, data1, size1, fd) user_write_file_fd(data0, size0, data1, size1, fd)
+
+#define READ_FILE(data0, size0, file_name) read_file_by_name(data0, size0, file_name)
+#define READ_FILE_FD(data0, size0, fd, offset) fread()
+
+#define POPCOUNT(p_addr) __builtin_popcount(p_addr)
+#define USLEEP(us) usleep(us)
+
+#define ATOI(str) atoi(str)
+
+int user_write_file(unsigned char *data0, int size0, unsigned char *data1, int size1, char *file_name);
+int user_write_file_fd(unsigned char *data0, int size0, unsigned char *data1, int size1, FILE_STRUCT *fp);
+int read_file_by_name(unsigned char *data0, int size0, char *file_name);
+
+typedef int devfd_t;
+typedef int ionfd_t;
+
+#define IOCTL(fd, cmd, arg) ioctl(fd, cmd, arg)
+#define ASSERT(cond) assert(cond)
+#define GET_PID() getpid()
+#define GET_TID() gettid()
+#define FLOOR(a) floor(a)
+#define FILE_EXIST(name) (!access(name, F_OK))
+
+typedef int 				ATOMIC_INIT;
+#define ATOMIC_READ(v) 		(__atomic_load_n((v), __ATOMIC_SEQ_CST))
+#define ATOMIC_INC(v) 		(__atomic_fetch_add((v), 1, __ATOMIC_SEQ_CST), (void)0)
+#define ATOMIC_DEC(v) 		(__atomic_fetch_sub((v), 1, __ATOMIC_SEQ_CST), (void)0)
+#define ATOMIC_SET(v, i)	(__atomic_store_n((v), (i), __ATOMIC_SEQ_CST))
+
+#endif//CONFIG_AW_VIDEO_KERNEL_ENC
+
+/*
+#define ALIGN_XXB(y, x) (((x) + ((y)-1)) & ~((y)-1))
+typedef enum eVeLbcMode {
+	LBC_MODE_DISABLE  = 0,
+	LBC_MODE_1_5X     = 1,
+	LBC_MODE_2_0X     = 2,
+	LBC_MODE_2_5X     = 3,
+	LBC_MODE_NO_LOSSY = 4,
+	LBC_MODE_1_0X     = 5,
+} eVeLbcMode;
+
+typedef struct ve_lbc_in_param
+{
+	eVeLbcMode   eLbcMode;
+	unsigned int nWidht;
+	unsigned int nHeight;
+} ve_lbc_in_param;
+
+typedef struct ve_lbc_out_param
+{
+	unsigned int header_size;
+	unsigned int buffer_size;
+	unsigned int seg_tar_bits;
+	unsigned int segline_tar_bits;
+	unsigned int is_lossy;
+	unsigned int seg_rc_en;
+} ve_lbc_out_param;
+
+typedef enum MEMORY_TYPE {
+	MEMORY_NORMAL,
+	MEMORY_IOMMU,
+} MEMORY_TYPE;
+
+
+int ComputeLbcParameter(ve_lbc_in_param *in_param, ve_lbc_out_param *out_param);
+*/
+int get_random_number(void);
+#endif//USERKERNELADAPTER_h

@@ -1,0 +1,10 @@
+libgcc from nds32le-linux-glibc-v5d/lib/gcc/riscv32-linux/10.4.0/libgcc.a
+
+Modify by
+
+  riscv32-linux-gcc-ar -x libgcc.a
+  rm -rf _lshrdi3.o _ashldi3.o _ashrdi3.o _ucmpdi2.o _eprintf.o libgcc.a
+  for obj in *.o; do
+      riscv32-linux-gcc-objcopy --remove-section=.eh_frame $obj
+  done
+  riscv32-linux-gcc-ar -rcs libgcc.a *.o

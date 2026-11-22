@@ -39,7 +39,11 @@
 
 #define	MIN(a, b) (((a) < (b)) ? (a) : (b))
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static long long read_int(unsigned char *ptr, int size)
+#else
 static long long INIT read_int(unsigned char *ptr, int size)
+#endif
 {
 	int i;
 	long long ret = 0;
@@ -76,19 +80,25 @@ struct rc {
 	void (*error)(char *);
 };
 
-
 #define RC_TOP_BITS 24
 #define RC_MOVE_BITS 5
 #define RC_MODEL_TOTAL_BITS 11
 
-
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static long nofill(void *buffer, unsigned long len)
+#else
 static long INIT nofill(void *buffer, unsigned long len)
+#endif
 {
 	return -1;
 }
 
 /* Called twice: once at startup and once in rc_normalize() */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static void rc_read(struct rc *rc)
+#else
 static void INIT rc_read(struct rc *rc)
+#endif
 {
 	rc->buffer_size = rc->fill((char *)rc->buffer, LZMA_IOBUF_SIZE);
 	if (rc->buffer_size <= 0)
@@ -98,9 +108,15 @@ static void INIT rc_read(struct rc *rc)
 }
 
 /* Called once */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline void rc_init(struct rc *rc,
+				       long (*fill)(void*, unsigned long),
+				       char *buffer, long buffer_size)
+#else
 static inline void INIT rc_init(struct rc *rc,
 				       long (*fill)(void*, unsigned long),
 				       char *buffer, long buffer_size)
+#endif
 {
 	if (fill)
 		rc->fill = fill;
@@ -115,7 +131,11 @@ static inline void INIT rc_init(struct rc *rc,
 	rc->range = 0xFFFFFFFF;
 }
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline void rc_init_code(struct rc *rc)
+#else
 static inline void INIT rc_init_code(struct rc *rc)
+#endif
 {
 	int i;
 
@@ -128,14 +148,23 @@ static inline void INIT rc_init_code(struct rc *rc)
 
 
 /* Called twice, but one callsite is in inline'd rc_is_bit_0_helper() */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static void rc_do_normalize(struct rc *rc)
+#else
 static void INIT rc_do_normalize(struct rc *rc)
+#endif
 {
 	if (rc->ptr >= rc->buffer_end)
 		rc_read(rc);
 	rc->range <<= 8;
 	rc->code = (rc->code << 8) | *rc->ptr++;
 }
+
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline void rc_normalize(struct rc *rc)
+#else
 static inline void INIT rc_normalize(struct rc *rc)
+#endif
 {
 	if (rc->range < (1 << RC_TOP_BITS))
 		rc_do_normalize(rc);
@@ -145,25 +174,43 @@ static inline void INIT rc_normalize(struct rc *rc)
 /* Why rc_is_bit_0_helper exists?
  *Because we want to always expose (rc->code < rc->bound) to optimizer
  */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline uint32_t rc_is_bit_0_helper(struct rc *rc, uint16_t *p)
+#else
 static inline uint32_t INIT rc_is_bit_0_helper(struct rc *rc, uint16_t *p)
+#endif
 {
 	rc_normalize(rc);
 	rc->bound = *p * (rc->range >> RC_MODEL_TOTAL_BITS);
 	return rc->bound;
 }
+
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int rc_is_bit_0(struct rc *rc, uint16_t *p)
+#else
 static inline int INIT rc_is_bit_0(struct rc *rc, uint16_t *p)
+#endif
 {
 	uint32_t t = rc_is_bit_0_helper(rc, p);
 	return rc->code < t;
 }
 
 /* Called ~10 times, but very small, thus inlined */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline void rc_update_bit_0(struct rc *rc, uint16_t *p)
+#else
 static inline void INIT rc_update_bit_0(struct rc *rc, uint16_t *p)
+#endif
 {
 	rc->range = rc->bound;
 	*p += ((1 << RC_MODEL_TOTAL_BITS) - *p) >> RC_MOVE_BITS;
 }
+
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline void rc_update_bit_1(struct rc *rc, uint16_t *p)
+#else
 static inline void INIT rc_update_bit_1(struct rc *rc, uint16_t *p)
+#endif
 {
 	rc->range -= rc->bound;
 	rc->code -= rc->bound;
@@ -171,7 +218,11 @@ static inline void INIT rc_update_bit_1(struct rc *rc, uint16_t *p)
 }
 
 /* Called 4 times in unlzma loop */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static int rc_get_bit(struct rc *rc, uint16_t *p, int *symbol)
+#else
 static int INIT rc_get_bit(struct rc *rc, uint16_t *p, int *symbol)
+#endif
 {
 	if (rc_is_bit_0(rc, p)) {
 		rc_update_bit_0(rc, p);
@@ -185,7 +236,11 @@ static int INIT rc_get_bit(struct rc *rc, uint16_t *p, int *symbol)
 }
 
 /* Called once */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int rc_direct_bit(struct rc *rc)
+#else
 static inline int INIT rc_direct_bit(struct rc *rc)
+#endif
 {
 	rc_normalize(rc);
 	rc->range >>= 1;
@@ -197,8 +252,13 @@ static inline int INIT rc_direct_bit(struct rc *rc)
 }
 
 /* Called twice */
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline void
+	rc_bit_tree_decode(struct rc *rc, uint16_t *p, int num_levels, int *symbol)
+#else
 static inline void INIT
-rc_bit_tree_decode(struct rc *rc, uint16_t *p, int num_levels, int *symbol)
+	rc_bit_tree_decode(struct rc *rc, uint16_t *p, int num_levels, int *symbol)
+#endif
 {
 	int i = num_levels;
 
@@ -213,7 +273,7 @@ rc_bit_tree_decode(struct rc *rc, uint16_t *p, int num_levels, int *symbol)
  * Small lzma deflate implementation.
  * Copyright (C) 2006  Aurelien Jacobs < aurel@gnuage.org >
  *
- * Based on LzmaDecode.c from the LZMA SDK 4.22 (https://www.7-zip.org/)
+ * Based on LzmaDecode.c from the LZMA SDK 4.22 (http://www.7-zip.org/)
  * Copyright (C) 1999-2005  Igor Pavlov
  */
 
@@ -289,14 +349,23 @@ struct cstate {
 	uint32_t rep0, rep1, rep2, rep3;
 };
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline size_t get_pos(struct writer *wr)
+#else
 static inline size_t INIT get_pos(struct writer *wr)
+#endif
 {
 	return
 		wr->global_pos + wr->buffer_pos;
 }
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline uint8_t peek_old_byte(struct writer *wr,
+						uint32_t offs)
+#else
 static inline uint8_t INIT peek_old_byte(struct writer *wr,
 						uint32_t offs)
+#endif
 {
 	if (!wr->flush) {
 		int32_t pos;
@@ -313,7 +382,11 @@ static inline uint8_t INIT peek_old_byte(struct writer *wr,
 
 }
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int write_byte(struct writer *wr, uint8_t byte)
+#else
 static inline int INIT write_byte(struct writer *wr, uint8_t byte)
+#endif
 {
 	wr->buffer[wr->buffer_pos++] = wr->previous_byte = byte;
 	if (wr->flush && wr->buffer_pos == wr->header->dict_size) {
@@ -326,14 +399,23 @@ static inline int INIT write_byte(struct writer *wr, uint8_t byte)
 	return 0;
 }
 
-
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int copy_byte(struct writer *wr, uint32_t offs)
+#else
 static inline int INIT copy_byte(struct writer *wr, uint32_t offs)
+#endif
 {
 	return write_byte(wr, peek_old_byte(wr, offs));
 }
 
+
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int copy_bytes(struct writer *wr,
+					 uint32_t rep0, int len)
+#else
 static inline int INIT copy_bytes(struct writer *wr,
 					 uint32_t rep0, int len)
+#endif
 {
 	do {
 		if (copy_byte(wr, rep0))
@@ -344,10 +426,18 @@ static inline int INIT copy_bytes(struct writer *wr,
 	return len;
 }
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int process_bit0(struct writer *wr, struct rc *rc,
+				     struct cstate *cst, uint16_t *p,
+				     int pos_state, uint16_t *prob,
+				     int lc, uint32_t literal_pos_mask)
+#else
 static inline int INIT process_bit0(struct writer *wr, struct rc *rc,
 				     struct cstate *cst, uint16_t *p,
 				     int pos_state, uint16_t *prob,
-				     int lc, uint32_t literal_pos_mask) {
+				     int lc, uint32_t literal_pos_mask)
+#endif
+{
 	int mi = 1;
 	rc_update_bit_0(rc, prob);
 	prob = (p + LZMA_LITERAL +
@@ -388,10 +478,17 @@ static inline int INIT process_bit0(struct writer *wr, struct rc *rc,
 	return write_byte(wr, mi);
 }
 
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+static inline int process_bit1(struct writer *wr, struct rc *rc,
+					    struct cstate *cst, uint16_t *p,
+					    int pos_state, uint16_t *prob)
+#else
 static inline int INIT process_bit1(struct writer *wr, struct rc *rc,
 					    struct cstate *cst, uint16_t *p,
-					    int pos_state, uint16_t *prob) {
-	int offset;
+					    int pos_state, uint16_t *prob)
+#endif
+{
+  int offset;
 	uint16_t *prob_len;
 	int num_bits;
 	int len;
@@ -532,15 +629,21 @@ static inline int INIT process_bit1(struct writer *wr, struct rc *rc,
 	return copy_bytes(wr, cst->rep0, len);
 }
 
-
-
+#if IS_ENABLED(CONFIG_AW_REMOTEPROC_USE_UNLZMA)
+STATIC inline int unlzma(unsigned char *buf, long in_len,
+			      long (*fill)(void*, unsigned long),
+			      long (*flush)(void*, unsigned long),
+			      unsigned char *output,
+			      long *posp,
+			      void(*error)(char *x))
+#else
 STATIC inline int INIT unlzma(unsigned char *buf, long in_len,
 			      long (*fill)(void*, unsigned long),
 			      long (*flush)(void*, unsigned long),
 			      unsigned char *output,
 			      long *posp,
-			      void(*error)(char *x)
-	)
+			      void(*error)(char *x))
+#endif
 {
 	struct lzma_header header;
 	int lc, pb, lp;

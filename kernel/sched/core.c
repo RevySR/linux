@@ -6685,6 +6685,11 @@ static void __sched notrace __schedule(unsigned int sched_mode)
 		 *   is a RELEASE barrier),
 		 */
 		++*switch_count;
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+		if (prev->last_exec)
+			prev->runtime += sched_clock() - prev->last_exec;
+		next->last_exec = sched_clock();
+#endif
 
 		migrate_disable_switch(rq, prev);
 		psi_sched_switch(prev, next, !task_on_rq_queued(prev));
@@ -6701,6 +6706,124 @@ static void __sched notrace __schedule(unsigned int sched_mode)
 		raw_spin_rq_unlock_irq(rq);
 	}
 }
+
+#ifdef CONFIG_RECORD_TASK_RUNTIME
+int notrace sched_dump_task_runtime(const char *comm, pid_t pid,
+				struct task_runtime_info *info, int max, bool clear, bool skip_zero)
+{
+	int i = 0;
+	unsigned long flags;
+	struct task_struct *g, *p;
+	static unsigned long long record_start;
+	unsigned long long dump_time;
+	static struct kernel_cpustat record_cpustat;
+
+#define COPY_TASK_RUNTIME_INFO(info, i, p, clear) \
+	do { \
+		if (info) { \
+			memcpy(info[i].comm, p->comm, TASK_COMM_LEN); \
+			info[i].runtime = p->runtime; \
+			info[i].pid = p->pid; \
+		} \
+		if (clear) \
+			p->runtime = 0; \
+	} while (0)
+
+	if (!info && !clear)
+		return 0;
+
+	if (current->last_exec) {
+		local_irq_save(flags);
+		current->runtime += sched_clock() - current->last_exec;
+		current->last_exec = sched_clock();
+		local_irq_restore(flags);
+	}
+
+	if (pid) {
+		p = find_get_task_by_vpid(pid);
+		if (p) {
+			COPY_TASK_RUNTIME_INFO(info, i, p, clear);
+			i++;
+			put_task_struct(p);
+		}
+	} else if (comm) {
+		for_each_process(p) {
+			if (strcmp(p->comm, comm))
+				continue;
+			COPY_TASK_RUNTIME_INFO(info, i, p, clear);
+			i++;
+			break;
+		}
+	} else {
+		if (info && max < 5)
+			return 0;
+		local_irq_save(flags);
+		if (info) {
+			dump_time = sched_clock();
+			memcpy(info[i].comm, "*record_time*", 14);
+			info[i].comm[14] = '\0';
+			info[i].runtime = record_start;
+			info[i].pid = -1;
+			i++;
+			memcpy(info[i].comm, "*dump_time*", 11);
+			info[i].comm[11] = '\0';
+			info[i].runtime = dump_time;
+			info[i].pid = -1;
+			i++;
+			memcpy(info[i].comm, "*idle_time*", 12);
+			info[i].comm[12] = '\0';
+			info[i].runtime = kcpustat_this_cpu->cpustat[CPUTIME_IDLE] - record_cpustat.cpustat[CPUTIME_IDLE];
+			info[i].pid = -1;
+			i++;
+			memcpy(info[i].comm, "*irq_time*", 10);
+			info[i].comm[10] = '\0';
+			info[i].runtime = kcpustat_this_cpu->cpustat[CPUTIME_IRQ] - record_cpustat.cpustat[CPUTIME_IRQ];
+			info[i].pid = -1;
+			i++;
+			memcpy(info[i].comm, "*sirq_time*", 12);
+			info[i].comm[12] = '\0';
+			info[i].runtime = kcpustat_this_cpu->cpustat[CPUTIME_SOFTIRQ] - record_cpustat.cpustat[CPUTIME_SOFTIRQ];
+			info[i].pid = -1;
+			i++;
+		}
+
+		do_each_thread(g, p) {
+			if (skip_zero && !p->runtime)
+				continue;
+			COPY_TASK_RUNTIME_INFO(info, i, p, clear);
+			i++;
+			if (i == max)
+				goto out;
+		} while_each_thread(g, p);
+out:
+		if (clear) {
+			record_start = sched_clock();
+			memcpy(&record_cpustat, kcpustat_this_cpu, sizeof(record_cpustat));
+		}
+		local_irq_restore(flags);
+	}
+
+	return i;
+}
+
+void sched_calc_runtime_diff(struct task_runtime_info *old, int max1,
+				struct task_runtime_info *new, int max2)
+{
+	int i, j;
+	pid_t p;
+
+	for (j = 0; j < max2; j++) {
+		p = new[j].pid;
+		for (i = 0; i < max1; i++)
+			if (p == old[i].pid)
+				break;
+		if (i != max1 && (new[j].runtime - old[i].runtime) > 0) {
+			new[j].runtime -= old[i].runtime;
+			old[i].runtime = 0;
+		}
+	}
+}
+#endif /* CONFIG_RECORD_TASK_RUNTIME */
 
 void __noreturn do_task_dead(void)
 {

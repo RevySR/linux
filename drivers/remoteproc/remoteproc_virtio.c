@@ -598,4 +598,18 @@ static struct platform_driver rproc_virtio_driver = {
 		.name	= "rproc-virtio",
 	},
 };
+
+#if IS_ENABLED(CONFIG_AW_RPROC_FAST_BOOT)
+static int __init rproc_virtio_driver_init(void)
+{
+	return platform_driver_register(&rproc_virtio_driver);
+}
+static void __exit rproc_virtio_driver_exit(void)
+{
+	platform_driver_unregister(&rproc_virtio_driver);
+}
+core_initcall(rproc_virtio_driver_init);
+module_exit(rproc_virtio_driver_exit);
+#else
 builtin_platform_driver(rproc_virtio_driver);
+#endif

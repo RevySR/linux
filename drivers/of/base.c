@@ -163,9 +163,26 @@ void __of_phandle_cache_inv_entry(phandle handle)
 		phandle_cache[handle_hash] = NULL;
 }
 
-void __init of_core_init(void)
+#if defined(CONFIG_DISCARD_SYS_DEVICETREE) && defined(CONFIG_DEFERRED_RUN)
+static int of_core_deferred_init(void *arg)
 {
 	struct device_node *np;
+	(void)arg;
+
+	mutex_lock(&of_mutex);
+	for_each_of_allnodes(np)
+		__of_attach_node_sysfs(np);
+	mutex_unlock(&of_mutex);
+
+	return 0;
+}
+#endif
+
+void __init of_core_init(void)
+{
+#ifndef CONFIG_DISCARD_SYS_DEVICETREE
+	struct device_node *np;
+#endif
 
 	of_platform_register_reconfig_notifier();
 
@@ -177,12 +194,18 @@ void __init of_core_init(void)
 		pr_err("failed to register existing nodes\n");
 		return;
 	}
+#ifndef CONFIG_DISCARD_SYS_DEVICETREE
 	for_each_of_allnodes(np) {
 		__of_attach_node_sysfs(np);
 		if (np->phandle && !phandle_cache[of_phandle_cache_hash(np->phandle)])
 			phandle_cache[of_phandle_cache_hash(np->phandle)] = np;
 	}
+#endif
 	mutex_unlock(&of_mutex);
+
+#if defined(CONFIG_DISCARD_SYS_DEVICETREE) && defined(CONFIG_DEFERRED_RUN)
+	deferred_run(of_core_deferred_init, NULL, "of_core_init");
+#endif
 
 	/* Symlink in /proc as required by userspace ABI */
 	if (of_root)

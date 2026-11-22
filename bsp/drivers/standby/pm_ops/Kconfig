@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config AW_STANDBY_PM_MSGBOX_DRAM_REFRESH_OPS
+	bool "Allwinner PM Message Box DRAM Refresh Support"
+	depends on AW_STANDBY_PM_MSGBOX
+	default y
+	help
+	  Say y here if you want to support DRAM suspend functionality
+	  through the PM Message Box driver. This enables the system to
+	  put DRAM into low-power states during standby operations,
+	  communicating with remote processors via message box.
+	  When in doubt, say "N".
+
+config AW_STANDBY_PM_MSGBOX_SRAM_SUSPEND_OPS
+	bool "Allwinner PM Message Box SRAM Suspend Support"
+	depends on AW_STANDBY_PM_MSGBOX
+	default y
+	help
+	  Say y here if you want to support SRAM suspend functionality
+	  through the PM Message Box driver. This enables the system to
+	  manage SRAM power states during standby operations,
+	  communicating with remote processors via message box.
+	  When in doubt, say "N".
+
+config AW_STANDBY_PM_MSGBOX_SUPER_STANDBY_OPS
+	bool "Allwinner PM Message Box Super Standby Support"
+	depends on AW_STANDBY_PM_MSGBOX
+	default y
+	help
+	  Say y here if you want to support super standby functionality
+	  through the PM Message Box driver. Super standby is a deeper
+	  power-saving state that shuts down more system components,
+	  using message box to coordinate with remote processors.
+	  When in doubt, say "N".
+
+config AW_STANDBY_PM_MSGBOX_AOV_TIMER_OPS
+	bool "Allwinner PM Message Box AoV Timer Support"
+	depends on AW_STANDBY_PM_MSGBOX
+	default n
+	help
+	  Say y here if you want to support AoV (Always On Video) timer functionality
+	  in the PM Message Box driver. This enables timer-based wakeup capabilities
+	  for AoV when the system is in low-power states.
+	  When in doubt, say "N".
+
+config AW_STANDBY_PM_MSGBOX_STANDBY_DEBUG_OPS
+	bool "Allwinner PM Message Box Standby Debug Support"
+	depends on AW_STANDBY_PM_MSGBOX
+	default y
+	help
+	  Say y here if you want to enable standby debug functionality
+	  in the PM Message Box driver. This enables debug features
+	  related to standby operations.
+	  When in doubt, say "N".

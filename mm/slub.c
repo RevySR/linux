@@ -4082,7 +4082,7 @@ EXPORT_SYMBOL(kmem_cache_alloc_bulk);
 static unsigned int slub_min_order;
 static unsigned int slub_max_order =
 	IS_ENABLED(CONFIG_SLUB_TINY) ? 1 : PAGE_ALLOC_COSTLY_ORDER;
-static unsigned int slub_min_objects;
+static unsigned int slub_min_objects = 4;
 
 /*
  * Calculate the order of allocation given an slab object size.

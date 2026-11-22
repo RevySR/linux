@@ -1743,7 +1743,7 @@ struct elf_note_info {
 	int thread_notes;
 };
 
-#ifdef CORE_DUMP_USE_REGSET
+#if defined(CORE_DUMP_USE_REGSET) && !defined(CONFIG_AW_CORE_DUMP_MIN_REGSET)
 /*
  * When a regset has a writeback hook, we call it on each thread before
  * dumping user memory.  On register window machines, this makes sure the
@@ -1838,6 +1838,31 @@ static int fill_thread_core_info(struct elf_thread_core_info *t,
 		  &(t->prstatus));
 	info->size += notesize(&t->notes[0]);
 
+#ifdef CONFIG_FPU
+	unsigned int note_iter, view_iter;
+	void *data;
+	int ret;
+	note_iter = 1;
+	for (view_iter = 1; view_iter < view->n; ++view_iter) {
+		const struct user_regset *regset = &view->regsets[view_iter];
+		int note_type = regset->core_note_type;
+		bool is_fpreg = note_type == NT_PRFPREG;
+		void *data;
+		int ret;
+
+		if (is_fpreg) {
+			ret = regset_get_alloc(t->task, regset, ~0U, &data);
+			if (ret < 0)
+				return 1;	// save fpu fail, but not return fail
+
+			t->prstatus.pr_fpvalid = 1;
+			fill_note(&t->notes[1], "CORE", note_type, ret, data);
+			info->size += notesize(&t->notes[1]);
+			break;
+		}
+	}
+#endif
+/*
 	fpu = kzalloc(sizeof(elf_fpregset_t), GFP_KERNEL);
 	if (!fpu || !elf_core_copy_task_fpregs(p, fpu)) {
 		kfree(fpu);
@@ -1847,6 +1872,7 @@ static int fill_thread_core_info(struct elf_thread_core_info *t,
 	t->prstatus.pr_fpvalid = 1;
 	fill_note(&t->notes[1], "CORE", NT_PRFPREG, sizeof(*fpu), fpu);
 	info->size += notesize(&t->notes[1]);
+*/
 
 	return 1;
 }
@@ -1894,7 +1920,8 @@ static int fill_note_info(struct elfhdr *elf, int phdrs,
 	fill_elf_header(elf, phdrs,
 			view->e_machine, view->e_flags);
 #else
-	view = NULL;
+	// view = NULL;
+	view = task_user_regset_view(dump_task);
 	info->thread_notes = 2;
 	fill_elf_header(elf, phdrs, ELF_ARCH, ELF_CORE_EFLAGS);
 #endif
@@ -1993,7 +2020,7 @@ static void free_note_info(struct elf_note_info *info)
 		threads = t->next;
 		WARN_ON(t->notes[0].data && t->notes[0].data != &t->prstatus);
 		for (i = 1; i < info->thread_notes; ++i)
-			kfree(t->notes[i].data);
+			kvfree(t->notes[i].data);
 		kfree(t);
 	}
 	kfree(info->psinfo.data);

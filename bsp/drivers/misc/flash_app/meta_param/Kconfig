@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Allwinner meta-param driver.
+#
+
+config AW_META_PARAM
+  tristate "Allwinner meta-param driver"
+  depends on AW_FLASHAPP
+  depends on VIN_INIT_MELIS
+  help
+    Allwinner meta-param driver for fastboot service
+

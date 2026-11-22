@@ -731,7 +731,11 @@ void do_coredump(const kernel_siginfo_t *siginfo)
 					    cn.corename);
 			goto close_fail;
 		}
+#if IS_ENABLED(CONFIG_SUPPORT_COREDUMP_VFAT)
+		if ((inode->i_mode & 0600) != 0600) {
+#else
 		if ((inode->i_mode & 0677) != 0600) {
+#endif
 			pr_info_ratelimited("Core dump to %s aborted: cannot preserve file permissions\n",
 					    cn.corename);
 			goto close_fail;

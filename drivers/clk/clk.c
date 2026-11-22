@@ -84,7 +84,7 @@ struct clk_core {
 	struct hlist_node	child_node;
 	struct hlist_head	clks;
 	unsigned int		notifier_count;
-#ifdef CONFIG_DEBUG_FS
+#if defined(CONFIG_DEBUG_FS) && defined(CONFIG_COMMON_CLK_DEBUG)
 	struct dentry		*dentry;
 	struct hlist_node	debug_node;
 #endif
@@ -3171,7 +3171,7 @@ EXPORT_SYMBOL_GPL(clk_is_match);
 
 /***        debugfs support        ***/
 
-#ifdef CONFIG_DEBUG_FS
+#if defined(CONFIG_DEBUG_FS) && defined(CONFIG_COMMON_CLK_DEBUG)
 #include <linux/debugfs.h>
 
 static struct dentry *rootdir;

@@ -4883,4 +4883,8 @@ static int __init blk_mq_init(void)
 				blk_mq_hctx_notify_offline);
 	return 0;
 }
+#if IS_ENABLED(CONFIG_AW_FASTBOOT_TURBO) && IS_ENABLED(CONFIG_AW_MMC)
+core_initcall(blk_mq_init);
+#else
 subsys_initcall(blk_mq_init);
+#endif

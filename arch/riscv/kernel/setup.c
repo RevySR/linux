@@ -22,6 +22,7 @@
 #include <linux/efi.h>
 #include <linux/crash_dump.h>
 #include <linux/panic_notifier.h>
+#include <linux/sched/clock.h>
 
 #include <asm/acpi.h>
 #include <asm/alternative.h>
@@ -267,20 +268,20 @@ void __init setup_arch(char **cmdline_p)
 	*cmdline_p = boot_command_line;
 
 	early_ioremap_setup();
-	sbi_init();
+	aw_measure_time(sbi_init());
 	jump_label_init();
 	parse_early_param();
 
 	efi_init();
-	paging_init();
+	aw_measure_time(paging_init());
 
 	/* Parse the ACPI tables for possible boot-time configuration */
 	acpi_boot_table_init();
 
 #if IS_ENABLED(CONFIG_BUILTIN_DTB)
-	unflatten_and_copy_device_tree();
+	aw_measure_time(unflatten_and_copy_device_tree());
 #else
-	unflatten_device_tree();
+	aw_measure_time(unflatten_device_tree());
 #endif
 	misc_mem_init();
 

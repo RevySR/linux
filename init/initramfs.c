@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
+/*
+ * with parallel ramdisk support
+ */
 #include <linux/init.h>
 #include <linux/async.h>
 #include <linux/fs.h>
@@ -18,6 +21,11 @@
 #include <linux/init_syscalls.h>
 #include <linux/task_work.h>
 #include <linux/umh.h>
+
+#ifdef CONFIG_AW_PARALLEL_RAMDISK
+#include <linux/completion.h>
+#include <linux/aw_rpmsg.h>
+#endif
 
 static __initdata bool csum_present;
 static __initdata u32 io_csum;
@@ -182,6 +190,7 @@ static __initdata uid_t uid;
 static __initdata gid_t gid;
 static __initdata unsigned rdev;
 static __initdata u32 hdr_csum;
+static __initdata int initrd_done;
 
 static void __init parse_header(char *s)
 {
@@ -319,6 +328,9 @@ static int __init do_skip(void)
 
 static int __init do_reset(void)
 {
+	if (initrd_done)
+		return 1;
+
 	while (byte_count && *victim == '\0')
 		eat(1);
 	if (byte_count && (this_header & 3))
@@ -360,6 +372,7 @@ static int __init do_name(void)
 	next_state = Reset;
 	if (strcmp(collected, "TRAILER!!!") == 0) {
 		free_hash();
+		initrd_done = 1;
 		return 0;
 	}
 	clean_path(collected, mode);
@@ -460,7 +473,7 @@ static long __init flush_buffer(void *bufv, unsigned long len)
 	long origLen = len;
 	if (message)
 		return -1;
-	while ((written = write_buffer(buf, len)) < len && !message) {
+	while ((written = write_buffer(buf, len)) < len && !message && !initrd_done) {
 		char c = buf[written];
 		if (c == '0') {
 			buf += written;
@@ -470,8 +483,11 @@ static long __init flush_buffer(void *bufv, unsigned long len)
 			buf += written;
 			len -= written;
 			state = Reset;
-		} else
-			error("junk within compressed archive");
+		} else {
+			/* if initrd is uncompress, ignore remain data */
+			if (!initrd_done)
+				error("junk within compressed archive");
+		}
 	}
 	return origLen;
 }
@@ -497,9 +513,14 @@ static char * __init unpack_to_rootfs(char *buf, unsigned long len)
 	state = Start;
 	this_header = 0;
 	message = NULL;
+	initrd_done = 0;
 	while (!message && len) {
 		loff_t saved_offset = this_header;
 		if (*buf == '0' && !(this_header & 3)) {
+			if (buf[1] == '7') { /* initrd is uncompress */
+				flush_buffer(buf, len);
+				goto out;
+			}
 			state = Start;
 			written = write_buffer(buf, len);
 			buf += written;
@@ -535,6 +556,7 @@ static char * __init unpack_to_rootfs(char *buf, unsigned long len)
 		buf += my_inptr;
 		len -= my_inptr;
 	}
+out:
 	dir_utime();
 	kfree(name_buf);
 	kfree(symlink_buf);
@@ -686,7 +708,32 @@ static void __init populate_initrd_image(char *err)
 }
 #endif /* CONFIG_BLK_DEV_RAM */
 
-static void __init do_populate_rootfs(void *unused, async_cookie_t cookie)
+#if IS_ENABLED(CONFIG_AW_PARALLEL_RAMDISK)
+static DECLARE_COMPLETION(ramdisk_decompr_done);
+static int __init parallel_decompress_done(void *dev, void *data, int len)
+{
+	(void)dev;
+	(void)data;
+	(void)len;
+
+	complete_all(&ramdisk_decompr_done);
+
+	return 0;
+}
+
+static int __init register_parallel_decompress(void)
+{
+	return rpmsg_notify_add(CONFIG_AW_RAMDISK_DELAYINIT_RPROC_NAME, "ramdisk",
+				parallel_decompress_done, NULL);
+}
+subsys_initcall(register_parallel_decompress);
+#endif
+
+#ifdef CONFIG_AW_PARALLEL_RAMDISK
+static __init void do_populate_rootfs(void)
+#else
+static __init void do_populate_rootfs(void *unused, async_cookie_t cookie)
+#endif
 {
 	/* Load the built in initramfs */
 	char *err = unpack_to_rootfs(__initramfs_start, __initramfs_size);
@@ -695,6 +742,11 @@ static void __init do_populate_rootfs(void *unused, async_cookie_t cookie)
 
 	if (!initrd_start || IS_ENABLED(CONFIG_INITRAMFS_FORCE))
 		goto done;
+
+#if IS_ENABLED(CONFIG_AW_PARALLEL_RAMDISK)
+	if (!wait_for_completion_timeout(&ramdisk_decompr_done, msecs_to_jiffies(2000)))
+		pr_err("waiting for parallel decompress ramdisk done timeout!\n");
+#endif
 
 	if (IS_ENABLED(CONFIG_BLK_DEV_RAM))
 		printk(KERN_INFO "Trying to unpack rootfs image as initramfs...\n");
@@ -745,11 +797,21 @@ EXPORT_SYMBOL_GPL(wait_for_initramfs);
 
 static int __init populate_rootfs(void)
 {
+#ifdef CONFIG_AW_PARALLEL_RAMDISK
+	do_populate_rootfs();
+#else
 	initramfs_cookie = async_schedule_domain(do_populate_rootfs, NULL,
 						 &initramfs_domain);
 	usermodehelper_enable();
 	if (!initramfs_async)
 		wait_for_initramfs();
+#endif
 	return 0;
 }
+
+#ifdef CONFIG_AW_PARALLEL_RAMDISK
+late_initcall(populate_rootfs);
+#else
 rootfs_initcall(populate_rootfs);
+#endif
+

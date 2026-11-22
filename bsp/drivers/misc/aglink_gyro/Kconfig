@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config AG_GYRO_USE
+	tristate "via aglink gyros driver"
+	default 0
+	help
+	  via aglink gyros driver.
+	choice
+	    prompt "Gyro Sensor Choise"
+		depends on AG_GYRO_USE
+	    default GYRO_ICM42607
+
+	config GYRO_ICM42607
+	    bool "Sensor: ICM-42607"
+
+	config GYRO_T3470
+	    bool "Sensor: T3470"
+
+	config GYRO_LSM6DSOX
+	    bool "Sensor: LSM6DSOX"
+
+	config GYRO_SC7U22
+	    bool "Sensor: SC7U22"
+
+	endchoice
+
+if AG_GYRO_USE
+
+config AG_GYRO_VIN_VSYNC_SYNC_EN
+	bool "Enable VIN VSYNC-triggered gyro data synchronization"
+	default n
+	depends on AG_GYRO_USE
+	depends on !AG_LINK
+	depends on GYRO_ICM42607
+	help
+	  When enabled, the gyroscope FIFO is read synchronously at each
+	  VIN (Video Input) VSYNC interrupt.
+
+config AG_GYRO_DEBUG
+	bool "Enable gyro debug"
+	default n
+	depends on AG_GYRO_USE
+	depends on AG_LINK
+	help
+	  When enabled, you can view the gyroscope's configuration, data continuity,
+	  average value, integral, and other information.
+
+endif
