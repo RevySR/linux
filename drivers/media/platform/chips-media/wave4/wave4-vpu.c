@@ -30,8 +30,6 @@
 #define SG2002_VC_SRAM_SHARE_OFFSET	0x24
 #define SG2002_VC_SRAM_SHARE_MASK	GENMASK(1, 0)
 #define SG2002_VC_SRAM_SHARE_H265	0x2
-#define SG2002_VC_CTRL_BASE		0x0B030000
-#define SG2002_VC_CTRL_SIZE		0x100
 #define W4_INT_SET_PARAM_SEQ		BIT(1)
 #define W4_INT_PIC_RUN			BIT(3)
 #define W4_INT_QUERY			BIT(9)
@@ -358,56 +356,18 @@ static const struct dev_pm_ops wave4_pm_ops = {
 	SET_RUNTIME_PM_OPS(wave4_pm_suspend, wave4_pm_resume, NULL)
 };
 
-static void wave4_vpu_configure_sg2002_sram_share(struct platform_device *pdev)
+static int wave4_vpu_configure_sram_share(struct device *dev)
 {
 	struct regmap *syscon;
-	void __iomem *vc_ctrl;
-	u32 val;
-	int ret;
 
-	if (of_find_property(pdev->dev.of_node, "sophgo,syscon", NULL)) {
-		syscon = syscon_regmap_lookup_by_phandle(pdev->dev.of_node, "sophgo,syscon");
-		if (IS_ERR(syscon)) {
-			dev_warn(&pdev->dev, "failed to lookup sophgo,syscon: %ld\n",
-				 PTR_ERR(syscon));
-			goto program_vc_ctrl_direct;
-		}
-	} else {
-		syscon = syscon_regmap_lookup_by_compatible("sophgo,cv1800b-top-syscon");
-		if (IS_ERR(syscon)) {
-			dev_warn(&pdev->dev, "failed to lookup top syscon: %ld\n", PTR_ERR(syscon));
-			goto program_vc_ctrl_direct;
-		}
-	}
+	syscon = syscon_regmap_lookup_by_phandle(dev->of_node,
+					       "sophgo,vc-syscon");
+	if (IS_ERR(syscon))
+		return PTR_ERR(syscon);
 
-	ret = regmap_update_bits(syscon, SG2002_VC_SRAM_SHARE_OFFSET,
-				 SG2002_VC_SRAM_SHARE_MASK,
-				 SG2002_VC_SRAM_SHARE_H265);
-	if (ret)
-		dev_warn(&pdev->dev, "failed to configure VC SRAM share mux: %d\n", ret);
-
-program_vc_ctrl_direct:
-	/*
-	 * BSP programs VC SRAM mux in the dedicated VC control window:
-	 *   base 0x0B030000, offset 0x24, value 0x2 for H265(Wave4).
-	 * Keep this direct path to match shipped behavior.
-	 */
-	vc_ctrl = devm_ioremap(&pdev->dev, SG2002_VC_CTRL_BASE, SG2002_VC_CTRL_SIZE);
-	if (IS_ERR(vc_ctrl)) {
-		dev_warn(&pdev->dev, "failed to ioremap VC ctrl @0x%x: %ld\n",
-			 SG2002_VC_CTRL_BASE, PTR_ERR(vc_ctrl));
-		return;
-	}
-
-	val = readl(vc_ctrl + SG2002_VC_SRAM_SHARE_OFFSET);
-	val &= ~SG2002_VC_SRAM_SHARE_MASK;
-	val |= SG2002_VC_SRAM_SHARE_H265;
-	writel(val, vc_ctrl + SG2002_VC_SRAM_SHARE_OFFSET);
-	val = readl(vc_ctrl + SG2002_VC_SRAM_SHARE_OFFSET);
-	if ((val & SG2002_VC_SRAM_SHARE_MASK) != SG2002_VC_SRAM_SHARE_H265)
-		dev_warn(&pdev->dev, "VC SRAM share mux verify failed: reg=0x%x\n", val);
-	else
-		dev_info(&pdev->dev, "configured VC SRAM share mux to H265 path (reg=0x%x)\n", val);
+	return regmap_update_bits(syscon, SG2002_VC_SRAM_SHARE_OFFSET,
+				  SG2002_VC_SRAM_SHARE_MASK,
+				  SG2002_VC_SRAM_SHARE_H265);
 }
 
 static int wave4_vpu_probe(struct platform_device *pdev)
@@ -475,11 +435,9 @@ static int wave4_vpu_probe(struct platform_device *pdev)
 	}
 
 	ret = devm_clk_bulk_get_all(&pdev->dev, &dev->clks);
-
-	/* continue without clock, assume externally managed */
 	if (ret < 0) {
-		dev_warn(&pdev->dev, "Getting clocks, fail: %d\n", ret);
-		ret = 0;
+		dev_err_probe(&pdev->dev, ret, "Failed to get clocks\n");
+		goto err_reset_assert;
 	}
 	dev->num_clks = ret;
 
@@ -489,7 +447,11 @@ static int wave4_vpu_probe(struct platform_device *pdev)
 		goto err_reset_assert;
 	}
 
-	wave4_vpu_configure_sg2002_sram_share(pdev);
+	ret = wave4_vpu_configure_sram_share(&pdev->dev);
+	if (ret) {
+		dev_err_probe(&pdev->dev, ret, "Failed to select Wave420L SRAM\n");
+		goto err_clk_dis;
+	}
 
 	dev->sram_size = match_data->sram_size;
 	of_property_read_u32(pdev->dev.of_node, "sram-size", &dev->sram_size);

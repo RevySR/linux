@@ -471,7 +471,7 @@
 			reg = <0x0b020000 0x10000>;
 			interrupts = <SOC_PERIPHERAL_IRQ(22) IRQ_TYPE_LEVEL_HIGH>;
 			sram-size = <0x19400>;
-			sophgo,syscon = <&syscon>;
+			sophgo,vc-syscon = <&vc_syscon>;
 			clocks = <&clk CLK_AXI_VIDEO_CODEC>,
 				 <&clk CLK_H265C>,
 				 <&clk CLK_APB_H265C>,
@@ -489,6 +489,11 @@
 			resets = <&rst RST_H265C>, <&rst RST_VIPSYS>, <&rst RST_VCSYS>;
 			reset-names = "h265c", "vipsys", "vcsys";
 			status = "disabled";
+		};
+
+		vc_syscon: syscon@b030000 {
+			compatible = "sophgo,cv1800b-vc-syscon", "syscon";
+			reg = <0x0b030000 0x100>;
 		};
 
 		rtc@5025000 {

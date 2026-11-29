@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/sophgo/sophgo,cv1800b-vc-syscon.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sophgo CV1800B video codec control registers
+
+maintainers: []
+
+description:
+  Registers shared by the H.264 and H.265 engines, including the SRAM mux.
+
+properties:
+  compatible:
+    items:
+      - const: sophgo,cv1800b-vc-syscon
+      - const: syscon
+
+  reg:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    syscon@b030000 {
+        compatible = "sophgo,cv1800b-vc-syscon", "syscon";
+        reg = <0x0b030000 0x100>;
+    };

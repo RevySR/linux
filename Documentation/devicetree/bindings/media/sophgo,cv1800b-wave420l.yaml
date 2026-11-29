@@ -49,10 +49,10 @@ properties:
       Size in bytes of an internal SRAM window used when no SRAM phandle is
       provided.
 
-  sophgo,syscon:
+  sophgo,vc-syscon:
     $ref: /schemas/types.yaml#/definitions/phandle
     description:
-      Phandle to TOP syscon used for SG2002 video codec SRAM/remap controls.
+      Phandle to the video codec control registers containing the SRAM mux.
 
 required:
   - compatible
@@ -62,6 +62,7 @@ required:
   - clock-names
   - resets
   - reset-names
+  - sophgo,vc-syscon
 
 additionalProperties: false
 
@@ -83,4 +84,5 @@ examples:
         resets = <&rst 5>, <&rst 6>, <&rst 95>;
         reset-names = "h265c", "vipsys", "vcsys";
         sram-size = <0x19400>;
+        sophgo,vc-syscon = <&vc_syscon>;
     };
