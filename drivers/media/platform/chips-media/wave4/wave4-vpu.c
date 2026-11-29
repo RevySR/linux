@@ -6,6 +6,7 @@
  */
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/mux/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/clk.h>
 #include <linux/firmware.h>
@@ -370,7 +371,8 @@ static int wave4_vpu_configure_sram_share(struct device *dev)
 				  SG2002_VC_SRAM_SHARE_H265);
 }
 
-static int wave4_vpu_probe(struct platform_device *pdev)
+static int wave4_vpu_probe_device(struct platform_device *pdev,
+				  struct mux_state *sram_mux)
 {
 	int ret;
 	struct vpu_device *dev;
@@ -393,6 +395,7 @@ static int wave4_vpu_probe(struct platform_device *pdev)
 	dev = devm_kzalloc(&pdev->dev, sizeof(*dev), GFP_KERNEL);
 	if (!dev)
 		return -ENOMEM;
+	dev->sram_mux = sram_mux;
 	dev->has_encoder = !!(match_data->flags & W4_IS_ENC);
 	dev->has_decoder = !!(match_data->flags & W4_IS_DEC);
 	dev->hw_cap_from_std_def1 = match_data->use_std_def1_caps;
@@ -447,7 +450,9 @@ static int wave4_vpu_probe(struct platform_device *pdev)
 		goto err_reset_assert;
 	}
 
-	ret = wave4_vpu_configure_sram_share(&pdev->dev);
+	/* The mux register is in the video clock and reset domain. */
+	ret = sram_mux ? mux_state_select(sram_mux) :
+			 wave4_vpu_configure_sram_share(&pdev->dev);
 	if (ret) {
 		dev_err_probe(&pdev->dev, ret, "Failed to select Wave420L SRAM\n");
 		goto err_clk_dis;
@@ -471,7 +476,7 @@ static int wave4_vpu_probe(struct platform_device *pdev)
 	ret = wave4_vdi_init(&pdev->dev);
 	if (ret < 0) {
 		dev_err(&pdev->dev, "wave4_vdi_init, fail: %d\n", ret);
-		goto err_clk_dis;
+		goto err_mux_deselect;
 	}
 	dev->product = wave4_vpu_get_product_id(dev);
 
@@ -577,6 +582,8 @@ static int wave4_vpu_probe(struct platform_device *pdev)
 			 "runtime PM autosuspend forbidden by module param (w4_forbid_runtime_pm=1)\n");
 	}
 
+	if (sram_mux)
+		mux_state_deselect(sram_mux);
 	return 0;
 
 err_dec_unreg:
@@ -597,6 +604,9 @@ err_vdi_release:
 		dev->irq_thread = NULL;
 	}
 	wave4_vdi_release(&pdev->dev);
+err_mux_deselect:
+	if (sram_mux)
+		mux_state_deselect(sram_mux);
 err_clk_dis:
 	clk_bulk_disable_unprepare(dev->num_clks, dev->clks);
 err_reset_assert:
@@ -606,6 +616,17 @@ err_rmem_release:
 		of_reserved_mem_device_release(&pdev->dev);
 
 	return ret;
+}
+
+static int wave4_vpu_probe(struct platform_device *pdev)
+{
+	struct mux_state *mux;
+
+	mux = devm_mux_state_get_optional(&pdev->dev, NULL);
+	if (IS_ERR(mux))
+		return dev_err_probe(&pdev->dev, PTR_ERR(mux),
+				     "Failed to get codec SRAM mux\n");
+	return wave4_vpu_probe_device(pdev, mux);
 }
 
 static void wave4_vpu_remove(struct platform_device *pdev)

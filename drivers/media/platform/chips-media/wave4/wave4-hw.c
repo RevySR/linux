@@ -405,6 +405,10 @@ static int wave4_vpu_firmware_command_queue_error_check(struct vpu_device *dev, 
 		}
 
 		PRINT_REG_ERR(dev, reason);
+		if (reason == W4_SYSERR_UNKNOWN_QUERY_OPTION)
+			dev_err(dev->dev, "firmware command %#x rejected query option %#x\n",
+				vpu_read_reg(dev, W4_COMMAND),
+				vpu_read_reg(dev, W4_QUERY_OPTION));
 
 		if (fail_res)
 			*fail_res = reason;
@@ -1594,6 +1598,15 @@ int wave4_vpu_sleep_wake(struct device *dev, bool i_sleep_wake, const uint16_t *
 		/* Power on without DEBUG mode */
 		vpu_write_reg(vpu_dev, W4_PO_CONF, 0);
 
+		/* Wave420L restores its SRAM state through a local core reset. */
+		if (vpu_dev->sram_mux) {
+			vpu_write_reg(vpu_dev, W4_VPU_RESET_REQ, W4_RST_BLOCK_ALL);
+			ret = wave4_wait_vpu_busy(vpu_dev, W4_VPU_RESET_STATUS);
+			vpu_write_reg(vpu_dev, W4_VPU_RESET_REQ, 0);
+			if (ret)
+				return ret;
+		}
+
 		remap_size = (code_size >> 12) & 0x1ff;
 		reg_val = BIT(31) | (W4_REMAP_INDEX0 << 12) | BIT(11) | remap_size;
 		vpu_write_reg(vpu_dev, W4_VPU_REMAP_CTRL, reg_val);
@@ -1613,7 +1626,6 @@ int wave4_vpu_sleep_wake(struct device *dev, bool i_sleep_wake, const uint16_t *
 
 		vpu_write_reg(vpu_dev, W4_VPU_BUSY_STATUS, 1);
 		vpu_write_reg(vpu_dev, W4_COMMAND, wave4_hw_command(vpu_dev, W4_WAKEUP_VPU));
-		vpu_write_reg(vpu_dev, W4_VPU_HOST_INT_REQ, 1);
 		/* Start VPU after settings */
 		vpu_write_reg(vpu_dev, W4_VPU_REMAP_CORE_START, 1);
 

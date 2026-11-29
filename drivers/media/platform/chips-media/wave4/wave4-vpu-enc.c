@@ -5,6 +5,7 @@
  * Copyright (C) 2021-2023 CHIPS&MEDIA INC
  */
 
+#include <linux/mux/consumer.h>
 #include <linux/pm_runtime.h>
 #include "wave4-helper.h"
 
@@ -2155,7 +2156,7 @@ static const struct v4l2_m2m_ops wave4_vpu_enc_m2m_ops = {
 	.job_abort = wave4_vpu_enc_job_abort,
 };
 
-static int wave4_vpu_open_enc(struct file *filp)
+static int wave4_vpu_open_enc_context(struct file *filp)
 {
 	struct video_device *vdev = video_devdata(filp);
 	struct vpu_device *dev = video_drvdata(filp);
@@ -2385,9 +2386,42 @@ cleanup_inst:
 	return ret;
 }
 
+static int wave4_vpu_open_enc(struct file *filp)
+{
+	struct vpu_device *dev = video_drvdata(filp);
+	int ret;
+
+	if (!dev->sram_mux)
+		return wave4_vpu_open_enc_context(filp);
+
+	ret = mux_state_try_select(dev->sram_mux);
+	if (ret)
+		return ret;
+	ret = pm_runtime_resume_and_get(dev->dev);
+	if (ret < 0)
+		goto deselect;
+
+	ret = wave4_vpu_open_enc_context(filp);
+	if (!ret)
+		return 0;
+
+	pm_runtime_put_sync_suspend(dev->dev);
+deselect:
+	mux_state_deselect(dev->sram_mux);
+	return ret;
+}
+
 static int wave4_vpu_enc_release(struct file *filp)
 {
-	return wave4_vpu_release_device(filp, wave4_vpu_enc_close, "encoder");
+	struct vpu_device *dev = video_drvdata(filp);
+	int ret;
+
+	ret = wave4_vpu_release_device(filp, wave4_vpu_enc_close, "encoder");
+	if (dev->sram_mux) {
+		pm_runtime_put_sync_suspend(dev->dev);
+		mux_state_deselect(dev->sram_mux);
+	}
+	return ret;
 }
 
 static const struct v4l2_file_operations wave4_vpu_enc_fops = {

@@ -743,6 +743,7 @@ struct enc_info {
 };
 
 struct vpu_device {
+	struct mux_state *sram_mux;
 	struct device *dev;
 	struct v4l2_device v4l2_dev;
 	struct v4l2_m2m_dev *v4l2_m2m_dec_dev;
