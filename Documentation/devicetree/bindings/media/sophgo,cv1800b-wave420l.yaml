@@ -49,6 +49,10 @@ properties:
       Size in bytes of an internal SRAM window used when no SRAM phandle is
       provided.
 
+  mux-states:
+    maxItems: 1
+    description: Shared video SRAM selection for this engine.
+
   sophgo,vc-syscon:
     $ref: /schemas/types.yaml#/definitions/phandle
     description:

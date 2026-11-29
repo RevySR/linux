@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/sophgo,sg2002-coda980.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sophgo SG2002 CODA980 video codec
+
+maintainers: []
+
+properties:
+  compatible:
+    const: sophgo,sg2002-coda980
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  interrupt-names:
+    const: bit
+
+  clocks:
+    items:
+      - description: Codec core clock
+      - description: APB interface clock
+      - description: Video codec AXI clock
+      - description: Video codec source clock
+      - description: Video codec control register clock
+
+  clock-names:
+    items:
+      - const: per
+      - const: ahb
+      - const: axi
+      - const: src
+      - const: cfg
+
+  resets:
+    maxItems: 1
+
+  mux-states:
+    maxItems: 1
+    description: Shared video SRAM selection for this engine.
+
+  sophgo,vc-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Video codec control registers containing the shared SRAM mux.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - interrupt-names
+  - clocks
+  - clock-names
+  - resets
+  - sophgo,vc-syscon
+
+additionalProperties: false

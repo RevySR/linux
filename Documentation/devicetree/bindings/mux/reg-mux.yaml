@@ -24,6 +24,9 @@ properties:
   '#mux-control-cells':
     enum: [ 0, 1 ]
 
+  '#mux-state-cells':
+    enum: [ 1, 2 ]
+
   mux-reg-masks:
     $ref: /schemas/types.yaml#/definitions/uint32-matrix
     items:

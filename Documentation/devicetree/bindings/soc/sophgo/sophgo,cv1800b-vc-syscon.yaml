@@ -16,9 +16,14 @@ properties:
     items:
       - const: sophgo,cv1800b-vc-syscon
       - const: syscon
+      - const: simple-mfd
+    minItems: 2
 
   reg:
     maxItems: 1
+
+  mux-controller:
+    $ref: /schemas/mux/reg-mux.yaml#
 
 required:
   - compatible
