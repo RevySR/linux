@@ -8,7 +8,9 @@
  * Copyright (C) 2012-2014 Philipp Zabel, Pengutronix
  */
 
+#include <linux/sizes.h>
 #include <linux/clk.h>
+#include <linux/dma-buf.h>
 #include <linux/irqreturn.h>
 #include <linux/kernel.h>
 #include <linux/log2.h>
@@ -34,6 +36,7 @@
 #define CODA_PARA_BUF_SIZE	(10 * 1024)
 #define CODA7_PS_BUF_SIZE	0x28000
 #define CODA9_PS_SAVE_SIZE	(512 * 1024)
+#define CODA980_H264_BASELINE_PROFILE	66
 
 #define CODA_DEFAULT_GAMMA	4096
 #define CODA9_DEFAULT_GAMMA	24576	/* 0.75 * 32768 */
@@ -341,7 +344,7 @@ void coda_fill_bitstream(struct coda_ctx *ctx, struct list_head *buffer_list)
 		    ctx->num_metas > 1)
 			break;
 
-		if (ctx->num_internal_frames &&
+		if (!ctx->dev->devtype->sg2002 && ctx->num_internal_frames &&
 		    ctx->num_metas >= ctx->num_internal_frames) {
 			meta = list_first_entry(&ctx->buffer_meta_list,
 						struct coda_buffer_meta, list);
@@ -478,7 +481,7 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 				   struct coda_q_data *q_data, u32 fourcc)
 {
 	struct coda_dev *dev = ctx->dev;
-	unsigned int ysize, ycbcr_size;
+	unsigned int ysize, ycbcr_size, mvcol_offset, mvcol_size;
 	int ret;
 	int i;
 
@@ -491,10 +494,22 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 	else
 		ysize = round_up(q_data->rect.width, 8) * q_data->rect.height;
 
+	if (dev->devtype->sg2002)
+		ysize = ALIGN(q_data->rect.width, 32) *
+			ALIGN(q_data->rect.height, 32);
+
 	if (ctx->tiled_map_type == GDI_TILED_FRAME_MB_RASTER_MAP)
 		ycbcr_size = round_up(ysize, 4096) + ysize / 2;
 	else
 		ycbcr_size = ysize + ysize / 2;
+
+	mvcol_offset = ycbcr_size;
+	mvcol_size = ysize / 4;
+	if (dev->devtype->sg2002) {
+		/* CODA980 AVC motion vectors use the SDK's 16 KiB allocation. */
+		mvcol_offset = ALIGN(ycbcr_size, SZ_16K);
+		mvcol_size = ALIGN(DIV_ROUND_UP(ysize * 3, 10), SZ_16K);
+	}
 
 	/* Allocate frame buffers */
 	for (i = 0; i < ctx->num_internal_frames; i++) {
@@ -505,7 +520,7 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 		if (dev->devtype->product != CODA_DX6 &&
 		    (ctx->codec->src_fourcc == V4L2_PIX_FMT_H264 ||
 		     (ctx->codec->src_fourcc == V4L2_PIX_FMT_MPEG4 && i == 0)))
-			size += ysize / 4;
+			size = mvcol_offset + mvcol_size;
 		name = kasprintf(GFP_KERNEL, "fb%d", i);
 		if (!name) {
 			coda_free_framebuffers(ctx);
@@ -528,7 +543,7 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 		y = ctx->internal_frames[i].buf.paddr;
 		cb = y + ysize;
 		cr = y + ysize + ysize/4;
-		mvcol = y + ysize + ysize/4 + ysize/4;
+		mvcol = y + mvcol_offset;
 		if (ctx->tiled_map_type == GDI_TILED_FRAME_MB_RASTER_MAP) {
 			cb = round_up(cb, 4096);
 			mvcol = cb + ysize/2;
@@ -639,6 +654,16 @@ static int coda_encode_header(struct coda_ctx *ctx, struct vb2_v4l2_buffer *buf,
 	if (dev->devtype->product == CODA_960)
 		bufsize /= 1024;
 	coda_write(dev, bufsize, CODA_CMD_ENC_HEADER_BB_SIZE);
+	if (dev->devtype->sg2002) {
+		/* Generate progressive 4:2:0 Baseline SPS and CAVLC PPS. */
+		coda_write(dev, CODA980_H264_BASELINE_PROFILE,
+			   CODA980_CMD_ENC_HEADER_PROFILE);
+		coda_write(dev, 0, CODA980_CMD_ENC_HEADER_CHROMA_FORMAT);
+		coda_write(dev, 0, CODA980_CMD_ENC_HEADER_FIELD_FLAG);
+		coda_write(dev, 0, CODA980_CMD_ENC_HEADER_CABAC_MODE);
+		coda_write(dev, 0, CODA980_CMD_ENC_HEADER_CABAC_INIT_IDC);
+		coda_write(dev, 0, CODA980_CMD_ENC_HEADER_TRANSFORM_8X8);
+	}
 	if (dev->devtype->product == CODA_960 &&
 	    ctx->codec->dst_fourcc == V4L2_PIX_FMT_H264 &&
 	    header_code == CODA_HEADER_H264_SPS) {
@@ -673,6 +698,16 @@ static int coda_encode_header(struct coda_ctx *ctx, struct vb2_v4l2_buffer *buf,
 			coda_read(dev, CODA_CMD_ENC_HEADER_BB_START);
 	}
 	memcpy(header, vb2_plane_vaddr(vb, 0), *size);
+	/*
+	 * The SG2002 firmware can label its Baseline SPS as High even after
+	 * the Baseline profile has been selected. Fix the profile byte while
+	 * retaining the firmware's level and picture geometry.
+	 */
+	if (dev->devtype->sg2002 &&
+	    (header_code & ~CODA9_HEADER_FRAME_CROP) == CODA_HEADER_H264_SPS &&
+	    *size > 5 && !memcmp(header, "\x00\x00\x00\x01\x67", 5) &&
+	    header[5] == 100)
+		header[5] = CODA980_H264_BASELINE_PROFILE;
 
 	return 0;
 }
@@ -800,6 +835,18 @@ static void coda_setup_iram(struct coda_ctx *ctx)
 	int me_bits;
 
 	memset(iram_info, 0, sizeof(*iram_info));
+	if (dev->devtype->sg2002) {
+		/* SDK CV181x (1821A) CODA980 SRAM layout for progressive AVC. */
+		unsigned int mb = DIV_ROUND_UP(ctx->q_data[V4L2_M2M_DST].rect.width, 32) * 2;
+		u32 end = 0xe400;
+
+		iram_info->buf_bit_use = end -= mb * 144;
+		iram_info->buf_ip_ac_dc_use = end -= mb * 32;
+		iram_info->buf_dbk_c_use = end -= mb * 64;
+		iram_info->buf_dbk_y_use = end - mb * 64;
+		iram_info->axi_sram_use = 0x0f0f;
+		return;
+	}
 	iram_info->next_paddr = dev->iram.paddr;
 	iram_info->remaining = dev->iram.size;
 
@@ -924,6 +971,7 @@ static u32 coda_supported_firmwares[] = {
 	CODA_FIRMWARE_VERNUM(CODA_960, 2, 1, 9),
 	CODA_FIRMWARE_VERNUM(CODA_960, 2, 3, 10),
 	CODA_FIRMWARE_VERNUM(CODA_960, 3, 1, 1),
+	CODA_FIRMWARE_VERNUM(0xcc28, 3, 0, 1),
 };
 
 static bool coda_firmware_supported(u32 vernum)
@@ -977,7 +1025,8 @@ int coda_check_firmware(struct coda_dev *dev)
 	clk_disable_unprepare(dev->clk_per);
 	clk_disable_unprepare(dev->clk_ahb);
 
-	if (product != dev->devtype->product) {
+	if (product != dev->devtype->product &&
+	    !(dev->devtype->sg2002 && product == 0xcc28)) {
 		v4l2_err(&dev->v4l2_dev,
 			 "Wrong firmware. Hw: %s, Fw: %s, Version: %u.%u.%u\n",
 			 coda_product_name(dev->devtype->product),
@@ -986,7 +1035,7 @@ int coda_check_firmware(struct coda_dev *dev)
 	}
 
 	v4l2_info(&dev->v4l2_dev, "Initialized %s.\n",
-		  coda_product_name(product));
+		  dev->devtype->sg2002 ? "CODA980" : coda_product_name(product));
 
 	if (coda_firmware_supported(data)) {
 		v4l2_info(&dev->v4l2_dev, "Firmware version: %u.%u.%u\n",
@@ -1010,6 +1059,14 @@ err_clk_per:
 static void coda9_set_frame_cache(struct coda_ctx *ctx, u32 fourcc)
 {
 	u32 cache_size, cache_config;
+
+	if (ctx->dev->devtype->sg2002) {
+		/* SDK linear AVC decode: merge 3, way shape 15, burst off. */
+		u32 mode = (3U << 9) | (15U << 5);
+
+		coda_write(ctx->dev, mode, CODA9_CMD_SET_FRAME_CACHE_CONFIG);
+		return;
+	}
 
 	if (ctx->tiled_map_type == GDI_LINEAR_FRAME_MAP) {
 		/* Luma 2x0 page, 2x6 cache, chroma 2x0 page, 2x4 cache size */
@@ -1174,7 +1231,11 @@ static int coda_start_encoding(struct coda_ctx *ctx)
 		coda_write(dev, 0, CODA_CMD_ENC_SEQ_MP4_PARA);
 		break;
 	case V4L2_PIX_FMT_H264:
-		if (dev->devtype->product == CODA_960)
+		if (dev->devtype->sg2002)
+			coda_write(dev, CODA980_H264_BASELINE_PROFILE << 4 |
+				   CODA9_STD_H264,
+				   CODA_CMD_ENC_SEQ_COD_STD);
+		else if (dev->devtype->product == CODA_960)
 			coda_write(dev, CODA9_STD_H264,
 				   CODA_CMD_ENC_SEQ_COD_STD);
 		else
@@ -1524,7 +1585,7 @@ static int coda_prepare_encode(struct coda_ctx *ctx)
 		src_buf->flags &= ~V4L2_BUF_FLAG_PFRAME;
 	}
 
-	if (dev->devtype->product == CODA_960)
+	if (dev->devtype->product == CODA_960 && !dev->devtype->sg2002)
 		coda_set_gdi_regs(ctx);
 
 	/*
@@ -1589,6 +1650,8 @@ static int coda_prepare_encode(struct coda_ctx *ctx)
 	/* submit */
 	if (ctx->params.rot_mode)
 		rot_mode = CODA_ROT_MIR_ENABLE | ctx->params.rot_mode;
+	if (dev->devtype->sg2002 && q_data_src->fourcc == V4L2_PIX_FMT_NV12)
+		rot_mode |= CODA980_ENC_PIC_SRC_INTERLEAVE;
 	coda_write(dev, rot_mode, CODA_CMD_ENC_PIC_ROT_MODE);
 	coda_write(dev, quant_param, CODA_CMD_ENC_PIC_QS);
 
@@ -1724,7 +1787,7 @@ static void coda_seq_end_work(struct work_struct *work)
 	 * from the output stream after the h.264 decoder has run. Resetting the
 	 * hardware after the decoder has finished seems to help.
 	 */
-	if (dev->devtype->product == CODA_960)
+	if (dev->devtype->product == CODA_960 && !dev->devtype->sg2002)
 		coda_hw_reset(ctx);
 
 	kfifo_init(&ctx->bitstream_fifo,
@@ -1935,8 +1998,10 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 					CODA_CMD_DEC_SEQ_PS_BB_SIZE);
 		}
 		if (dev->devtype->product == CODA_960) {
-			coda_write(dev, 0, CODA_CMD_DEC_SEQ_X264_MV_EN);
-			coda_write(dev, 512, CODA_CMD_DEC_SEQ_SPP_CHUNK_SIZE);
+			coda_write(dev, dev->devtype->sg2002 ? 1 : 0,
+				   CODA_CMD_DEC_SEQ_X264_MV_EN);
+			coda_write(dev, dev->devtype->sg2002 ? 1024 : 512,
+				   CODA_CMD_DEC_SEQ_SPP_CHUNK_SIZE);
 		}
 	}
 	if (src_fourcc == V4L2_PIX_FMT_JPEG)
@@ -1944,7 +2009,8 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 	if (dev->devtype->product != CODA_960)
 		coda_write(dev, 0, CODA_CMD_DEC_SEQ_SRC_SIZE);
 
-	ctx->bit_stream_param = CODA_BIT_DEC_SEQ_INIT_ESCAPE;
+	ctx->bit_stream_param = dev->devtype->sg2002 ?
+		CODA980_DEC_SEQ_INIT_ESCAPE : CODA_BIT_DEC_SEQ_INIT_ESCAPE;
 	ret = coda_command_sync(ctx, CODA_COMMAND_SEQ_INIT);
 	ctx->bit_stream_param = 0;
 	if (ret) {
@@ -1955,14 +2021,14 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 	ctx->initialized = 1;
 	ctx->first_frame_sequence = 0;
 
-	/* Update kfifo out pointer from coda bitstream read pointer */
-	coda_kfifo_sync_from_device(ctx);
-
 	/*
-	 * After updating the read pointer, we need to check if
-	 * any metas are consumed and should be released.
+	 * CODA980 can leave the read pointer inside the first access unit
+	 * after parsing the sequence header. Feed the full unit to PIC_RUN.
 	 */
-	coda_decoder_drop_used_metas(ctx);
+	if (!dev->devtype->sg2002) {
+		coda_kfifo_sync_from_device(ctx);
+		coda_decoder_drop_used_metas(ctx);
+	}
 
 	if (coda_read(dev, CODA_RET_DEC_SEQ_SUCCESS) == 0) {
 		v4l2_err(&dev->v4l2_dev,
@@ -2090,7 +2156,8 @@ static int __coda_start_decoding(struct coda_ctx *ctx)
 
 	/* Tell the decoder how many frame buffers we allocated. */
 	coda_write(dev, ctx->num_internal_frames, CODA_CMD_SET_FRAME_BUF_NUM);
-	coda_write(dev, round_up(q_data_dst->rect.width, 16),
+	coda_write(dev, ALIGN(q_data_dst->rect.width,
+			     dev->devtype->sg2002 ? 32 : 16),
 		   CODA_CMD_SET_FRAME_BUF_STRIDE);
 
 	if (dev->devtype->product != CODA_DX6) {
@@ -2131,6 +2198,9 @@ static int __coda_start_decoding(struct coda_ctx *ctx)
 
 		coda_write(dev, max_mb_num << 16 | max_mb_x << 8 | max_mb_y,
 				CODA7_CMD_SET_FRAME_MAX_DEC_SIZE);
+	} else if (dev->devtype->sg2002) {
+		/* CODA980's firmware requires zero for this command parameter. */
+		coda_write(dev, 0, CODA9_CMD_SET_FRAME_MAX_DEC_SIZE);
 	} else if (dev->devtype->product == CODA_960) {
 		int max_mb_x = 1920 / 16;
 		int max_mb_y = 1088 / 16;
@@ -2197,10 +2267,14 @@ static int coda_prepare_decode(struct coda_ctx *ctx)
 		}
 	}
 
-	if (dev->devtype->product == CODA_960)
+	/* CODA980 linear mode uses the V20 GDI reset mapping. */
+	if (dev->devtype->product == CODA_960 && !dev->devtype->sg2002)
 		coda_set_gdi_regs(ctx);
 
-	if (ctx->use_vdoa &&
+	/* CODA980's previous display frame can be overwritten by PIC_RUN. */
+	if (dev->devtype->sg2002) {
+		rot_mode = 0;
+	} else if (ctx->use_vdoa &&
 	    ctx->display_idx >= 0 &&
 	    ctx->display_idx < ctx->num_internal_frames) {
 		vdoa_device_run(ctx->vdoa,
@@ -2234,6 +2308,12 @@ static int coda_prepare_decode(struct coda_ctx *ctx)
 		}
 		coda_write_base(ctx, q_data_dst, dst_buf, reg_addr);
 		coda_write(dev, q_data_dst->bytesperline, reg_stride);
+		if (dev->devtype->sg2002) {
+			/* Progressive linear output has no bottom-field planes. */
+			coda_write(dev, 0, CODA980_CMD_DEC_PIC_ROT_BOTTOM_Y);
+			coda_write(dev, 0, CODA980_CMD_DEC_PIC_ROT_BOTTOM_CB);
+			coda_write(dev, 0, CODA980_CMD_DEC_PIC_ROT_BOTTOM_CR);
+		}
 
 		rot_mode = CODA_ROT_MIR_ENABLE | ctx->params.rot_mode;
 	}
@@ -2249,7 +2329,8 @@ static int coda_prepare_decode(struct coda_ctx *ctx)
 		break;
 	case CODA_960:
 		/* 'hardcode to use interrupt disable mode'? */
-		coda_write(dev, (1 << 10), CODA_CMD_DEC_PIC_OPTION);
+		coda_write(dev, dev->devtype->sg2002 ? 0 : BIT(10),
+			   CODA_CMD_DEC_PIC_OPTION);
 		break;
 	}
 
@@ -2291,11 +2372,68 @@ static int coda_prepare_decode(struct coda_ctx *ctx)
 	/* Clear error return value */
 	coda_write(dev, 0, CODA_RET_DEC_PIC_ERR_MB);
 
+	if (dev->devtype->sg2002) {
+		coda_write(dev, 0, CODA980_CMD_DEC_PIC_USER_ADDR);
+		coda_write(dev, 0, CODA980_CMD_DEC_PIC_USER_SIZE);
+		coda_write(dev, 0, CODA980_CMD_DEC_PIC_NUM_ROWS);
+		coda_write(dev, CODA980_DEC_PIC_ALL_SUBLAYERS,
+			   CODA980_CMD_DEC_PIC_SVC_INFO);
+	}
+
 	trace_coda_dec_pic_run(ctx, meta);
 
 	coda_command_async(ctx, CODA_COMMAND_PIC_RUN);
 
 	return 0;
+}
+
+static int coda980_copy_frame(struct coda_q_data *format,
+			      struct coda_internal_frame *frame,
+			      struct vb2_buffer *vb)
+{
+	struct dma_buf *dmabuf = vb->planes[0].dbuf;
+	unsigned int stride = ALIGN(format->rect.width, 32);
+	unsigned int height = ALIGN(format->rect.height, 32);
+	unsigned int dst_stride = format->bytesperline;
+	unsigned int dst_height = format->height;
+	const u8 *src = frame->buf.vaddr;
+	u8 *dst = vb2_plane_vaddr(vb, 0);
+	const u8 *planes[3] = { src, src + stride * height,
+				src + stride * height * 5 / 4 };
+	unsigned int count = format->fourcc == V4L2_PIX_FMT_NV12 ? 2 : 3;
+	unsigned int i, row;
+	int ret;
+
+	if (!dst)
+		return -EFAULT;
+
+	if (dmabuf) {
+		ret = dma_buf_begin_cpu_access(dmabuf, DMA_TO_DEVICE);
+		if (ret)
+			return ret;
+	}
+
+	if (format->fourcc == V4L2_PIX_FMT_YVU420)
+		swap(planes[1], planes[2]);
+
+	for (i = 0; i < count; i++) {
+		unsigned int div = i && count == 3 ? 2 : 1;
+		unsigned int src_pitch = stride / div;
+		unsigned int dst_pitch = dst_stride / div;
+		unsigned int src_rows = i ? height / 2 : height;
+		unsigned int dst_rows = i ? dst_height / 2 : dst_height;
+		unsigned int rows = min(src_rows, dst_rows);
+		unsigned int bytes = min(src_pitch, dst_pitch);
+
+		if (src_pitch < dst_pitch || src_rows < dst_rows)
+			memset(dst, 0, dst_pitch * dst_rows);
+		for (row = 0; row < rows; row++)
+			memcpy(dst + row * dst_pitch,
+			       planes[i] + row * src_pitch, bytes);
+		dst += dst_pitch * dst_rows;
+	}
+
+	return dmabuf ? dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE) : 0;
 }
 
 static void coda_finish_decode(struct coda_ctx *ctx)
@@ -2313,6 +2451,7 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 	int success;
 	u32 err_mb;
 	int err_vdoa = 0;
+	bool copy_frame = dev->devtype->sg2002;
 	u32 val;
 
 	if (ctx->aborting)
@@ -2509,6 +2648,9 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 			 display_idx);
 	}
 
+	if (copy_frame)
+		ctx->display_idx = display_idx;
+
 	/* If a frame was copied out, return it */
 	if (ctx->display_idx >= 0 &&
 	    ctx->display_idx < ctx->num_internal_frames) {
@@ -2517,6 +2659,13 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 		ready_frame = &ctx->internal_frames[ctx->display_idx];
 
 		dst_buf = v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
+		if (copy_frame) {
+			err_vdoa = coda980_copy_frame(q_data_dst, ready_frame,
+						    &dst_buf->vb2_buf);
+			ctx->frm_dis_flg &= ~BIT(display_idx);
+			coda_write(dev, ctx->frm_dis_flg,
+				   CODA_REG_BIT_FRM_DIS_FLG(ctx->reg_idx));
+		}
 		dst_buf->sequence = ctx->osequence++;
 
 		dst_buf->field = V4L2_FIELD_NONE;
@@ -2586,7 +2735,7 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 	}
 
 	/* The rotator will copy the current display frame next time */
-	ctx->display_idx = display_idx;
+	ctx->display_idx = copy_frame ? -1 : display_idx;
 
 	/*
 	 * The current decode run might have brought the bitstream fill level

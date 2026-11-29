@@ -56,6 +56,7 @@ enum coda_product {
 struct coda_video_device;
 
 struct coda_devtype {
+	bool				sg2002;
 	char			*firmware[3];
 	enum coda_product	product;
 	const struct coda_codec	*codecs;
@@ -76,6 +77,7 @@ struct coda_aux_buf {
 };
 
 struct coda_dev {
+	struct mux_state *sram_mux;
 	struct v4l2_device	v4l2_dev;
 	struct video_device	vfd[6];
 	struct device		*dev;

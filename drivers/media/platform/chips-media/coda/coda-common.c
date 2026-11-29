@@ -11,6 +11,9 @@
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/firmware.h>
+#include <linux/iopoll.h>
+#include <linux/mfd/syscon.h>
+#include <linux/regmap.h>
 #include <linux/gcd.h>
 #include <linux/genalloc.h>
 #include <linux/idr.h>
@@ -19,6 +22,7 @@
 #include <linux/irq.h>
 #include <linux/kfifo.h>
 #include <linux/module.h>
+#include <linux/mux/consumer.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
@@ -291,6 +295,35 @@ static const struct coda_video_device *coda7_video_devices[] = {
 	&coda_bit_decoder,
 };
 
+/* SG2002 exposes JPEG through a separate engine. */
+static const struct coda_video_device sg2002_coda_encoder = {
+	.name = "coda-video-encoder",
+	.type = CODA_INST_ENCODER,
+	.ops = &coda_bit_encode_ops,
+	.src_formats = { V4L2_PIX_FMT_NV12, V4L2_PIX_FMT_YUV420 },
+	.dst_formats = { V4L2_PIX_FMT_H264 },
+};
+
+static const struct coda_video_device sg2002_coda_decoder = {
+	.name = "coda-video-decoder",
+	.type = CODA_INST_DECODER,
+	.ops = &coda_bit_decode_ops,
+	.src_formats = { V4L2_PIX_FMT_H264 },
+	.dst_formats = { V4L2_PIX_FMT_NV12, V4L2_PIX_FMT_YUV420, V4L2_PIX_FMT_YVU420 },
+};
+
+static const struct coda_video_device *sg2002_coda_video_devices[] = {
+	&sg2002_coda_decoder,
+	&sg2002_coda_encoder,
+};
+
+static const struct coda_codec sg2002_coda_codecs[] = {
+	CODA_CODEC(CODA9_MODE_ENCODE_H264, V4L2_PIX_FMT_YUV420,
+		   V4L2_PIX_FMT_H264, 1920, 1088),
+	CODA_CODEC(CODA9_MODE_DECODE_H264, V4L2_PIX_FMT_H264,
+		   V4L2_PIX_FMT_YUV420, 1920, 1088),
+};
+
 static const struct coda_video_device *coda9_video_devices[] = {
 	&coda9_jpeg_encoder,
 	&coda9_jpeg_decoder,
@@ -430,7 +463,8 @@ static int coda_querycap(struct file *file, void *priv,
 	struct coda_ctx *ctx = file_to_ctx(file);
 
 	strscpy(cap->driver, CODA_NAME, sizeof(cap->driver));
-	strscpy(cap->card, coda_product_name(ctx->dev->devtype->product),
+	strscpy(cap->card, ctx->dev->devtype->sg2002 ? "CODA980" :
+		coda_product_name(ctx->dev->devtype->product),
 		sizeof(cap->card));
 	strscpy(cap->bus_info, "platform:" CODA_NAME, sizeof(cap->bus_info));
 	return 0;
@@ -821,6 +855,7 @@ static int coda_s_fmt(struct coda_ctx *ctx, struct v4l2_format *f,
 		break;
 	case V4L2_PIX_FMT_NV12:
 		if (!disable_tiling && ctx->use_bit &&
+		    !ctx->dev->devtype->sg2002 &&
 		    ctx->dev->devtype->product == CODA_960) {
 			ctx->tiled_map_type = GDI_TILED_FRAME_MB_RASTER_MAP;
 			break;
@@ -1527,6 +1562,28 @@ static void coda_device_run(void *m2m_priv)
 	queue_work(dev->workqueue, &ctx->pic_run_work);
 }
 
+static bool coda_wait_for_picture(struct coda_ctx *ctx)
+{
+	struct coda_dev *dev = ctx->dev;
+	u32 busy;
+	int ret;
+
+	if (!dev->devtype->sg2002)
+		return wait_for_completion_timeout(&ctx->completion,
+						   msecs_to_jiffies(1000));
+
+	/* SG2002 reports PIC_RUN completion in BIT registers, without a PLIC IRQ. */
+	ret = readl_poll_timeout(dev->regs_base + CODA_REG_BIT_BUSY,
+				 busy, !(busy & CODA_REG_BIT_BUSY_FLAG), 50, 1000000);
+	if (ret)
+		return false;
+
+	coda_read(dev, CODA_REG_BIT_INT_STATUS);
+	coda_write(dev, 0, CODA_REG_BIT_INT_REASON);
+	coda_write(dev, CODA_REG_BIT_INT_CLEAR_SET, CODA_REG_BIT_INT_CLEAR);
+	return true;
+}
+
 static void coda_pic_run_work(struct work_struct *work)
 {
 	struct coda_ctx *ctx = container_of(work, struct coda_ctx, pic_run_work);
@@ -1540,10 +1597,18 @@ static void coda_pic_run_work(struct work_struct *work)
 	if (ret < 0 && ctx->inst_type == CODA_INST_DECODER)
 		goto out;
 
-	if (!wait_for_completion_timeout(&ctx->completion,
-					 msecs_to_jiffies(1000))) {
+	if (!coda_wait_for_picture(ctx)) {
 		if (ctx->use_bit) {
 			dev_err(dev->dev, "CODA PIC_RUN timeout\n");
+			if (dev->devtype->sg2002 && coda_debug)
+				dev_info(dev->dev,
+					"PIC timeout: pc=%#x busy=%#x irq=%#x rd=%#x wr=%#x gdi=%#x\n",
+					coda_read(dev, CODA_REG_BIT_CUR_PC),
+					coda_read(dev, CODA_REG_BIT_BUSY),
+					coda_read(dev, CODA_REG_BIT_INT_REASON),
+					coda_read(dev, CODA_REG_BIT_RD_PTR(ctx->reg_idx)),
+					coda_read(dev, CODA_REG_BIT_WR_PTR(ctx->reg_idx)),
+					coda_read(dev, CODA9_GDI_BUS_STATUS));
 
 			ctx->hold = true;
 
@@ -2005,6 +2070,8 @@ static int coda_start_streaming(struct vb2_queue *q, unsigned int count)
 					queue_work(ctx->dev->workqueue,
 						   &ctx->seq_init_work);
 					flush_work(&ctx->seq_init_work);
+					if (ctx->dev->devtype->sg2002 && ctx->initialized)
+						coda_queue_source_change_event(ctx);
 				}
 			}
 		}
@@ -2576,6 +2643,7 @@ int coda_encoder_queue_init(void *priv, struct vb2_queue *src_vq,
 int coda_decoder_queue_init(void *priv, struct vb2_queue *src_vq,
 			    struct vb2_queue *dst_vq)
 {
+	struct coda_ctx *ctx = priv;
 	int ret;
 
 	src_vq->type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
@@ -2588,7 +2656,8 @@ int coda_decoder_queue_init(void *priv, struct vb2_queue *src_vq,
 
 	dst_vq->type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 	dst_vq->io_modes = VB2_DMABUF | VB2_MMAP;
-	dst_vq->dma_attrs = DMA_ATTR_NO_KERNEL_MAPPING;
+	if (!ctx->dev->devtype->sg2002)
+		dst_vq->dma_attrs = DMA_ATTR_NO_KERNEL_MAPPING;
 	dst_vq->mem_ops = &vb2_dma_contig_memops;
 
 	return coda_queue_init(priv, dst_vq);
@@ -2598,7 +2667,7 @@ int coda_decoder_queue_init(void *priv, struct vb2_queue *src_vq,
  * File operations
  */
 
-static int coda_open(struct file *file)
+static int coda_open_context(struct file *file)
 {
 	struct video_device *vdev = video_devdata(file);
 	struct coda_dev *dev = video_get_drvdata(vdev);
@@ -2654,7 +2723,9 @@ static int coda_open(struct file *file)
 		 * Freescale. As a workaround, disable BWB for all decoders.
 		 * The enable_bwb module parameter allows to override this.
 		 */
-		if (enable_bwb || ctx->inst_type == CODA_INST_ENCODER)
+		if (dev->devtype->sg2002)
+			ctx->frame_mem_ctrl = CODA980_FRAME_ENABLE_BWB;
+		else if (enable_bwb || ctx->inst_type == CODA_INST_ENCODER)
 			ctx->frame_mem_ctrl = CODA9_FRAME_ENABLE_BWB;
 		fallthrough;
 	case CODA_HX4:
@@ -2732,6 +2803,35 @@ err_coda_max:
 	return ret;
 }
 
+static int coda_hw_init(struct coda_dev *dev);
+
+static int coda_open(struct file *file)
+{
+	struct coda_dev *dev = video_drvdata(file);
+	int ret;
+
+	if (dev->sram_mux) {
+		ret = mux_state_try_select(dev->sram_mux);
+		if (ret)
+			return ret;
+
+		/* The encoder requires a clean firmware context after decode. */
+		if (to_coda_video_device(video_devdata(file))->type == CODA_INST_ENCODER) {
+			ret = coda_hw_init(dev);
+			if (ret)
+				goto deselect;
+		}
+	}
+
+	ret = coda_open_context(file);
+	if (!ret)
+		return 0;
+deselect:
+	if (ret && dev->sram_mux)
+		mux_state_deselect(dev->sram_mux);
+	return ret;
+}
+
 static int coda_release(struct file *file)
 {
 	struct coda_dev *dev = video_drvdata(file);
@@ -2769,6 +2869,9 @@ static int coda_release(struct file *file)
 	debugfs_remove_recursive(ctx->debugfs_entry);
 	kfree(ctx);
 
+	if (dev->sram_mux)
+		mux_state_deselect(dev->sram_mux);
+
 	return 0;
 }
 
@@ -2796,6 +2899,11 @@ static int coda_hw_init(struct coda_dev *dev)
 		goto err_clk_ahb;
 
 	reset_control_reset(dev->rstc);
+	if (dev->devtype->sg2002 &&
+	    coda_read(dev, CODA980_REG_PRODUCT_CODE) != 0x9800) {
+		ret = -ENODEV;
+		goto err_disable_ahb;
+	}
 
 	/*
 	 * Copy the first CODA_ISRAM_SIZE in the internal SRAM.
@@ -2839,12 +2947,12 @@ static int coda_hw_init(struct coda_dev *dev)
 	coda_write(dev, 0, CODA_REG_BIT_CODE_RUN);
 
 	/* Set default values */
-	switch (dev->devtype->product) {
-	case CODA_DX6:
+	if (dev->devtype->sg2002) {
+		coda_write(dev, CODA980_STREAM_LE, CODA_REG_BIT_STREAM_CTRL);
+	} else if (dev->devtype->product == CODA_DX6) {
 		coda_write(dev, CODADX6_STREAM_BUF_PIC_FLUSH,
 			   CODA_REG_BIT_STREAM_CTRL);
-		break;
-	default:
+	} else {
 		coda_write(dev, CODA7_STREAM_BUF_PIC_FLUSH,
 			   CODA_REG_BIT_STREAM_CTRL);
 	}
@@ -2860,6 +2968,15 @@ static int coda_hw_init(struct coda_dev *dev)
 	coda_write(dev, CODA_INT_INTERRUPT_ENABLE,
 		      CODA_REG_BIT_INT_ENABLE);
 
+	if (dev->devtype->sg2002) {
+		coda_write(dev, CODA_REG_BIT_BUSY_FLAG, CODA_REG_BIT_BUSY);
+		coda_write(dev, 1, CODA_REG_BIT_CODE_RESET);
+		coda_write(dev, CODA_REG_RUN_ENABLE, CODA_REG_BIT_CODE_RUN);
+		ret = readl_poll_timeout(dev->regs_base + CODA_REG_BIT_BUSY,
+					 data, !data, 10, 1000000);
+		goto err_disable_ahb;
+	}
+
 	/* Reset VPU and start processor */
 	data = coda_read(dev, CODA_REG_BIT_CODE_RESET);
 	data |= CODA_REG_RESET_ENABLE;
@@ -2869,10 +2986,8 @@ static int coda_hw_init(struct coda_dev *dev)
 	coda_write(dev, data, CODA_REG_BIT_CODE_RESET);
 	coda_write(dev, CODA_REG_RUN_ENABLE, CODA_REG_BIT_CODE_RUN);
 
+err_disable_ahb:
 	clk_disable_unprepare(dev->clk_ahb);
-	clk_disable_unprepare(dev->clk_per);
-
-	return 0;
 
 err_clk_ahb:
 	clk_disable_unprepare(dev->clk_per);
@@ -3009,16 +3124,25 @@ static void coda_fw_callback(const struct firmware *fw, void *context)
 	if (ret < 0)
 		goto put_pm;
 
-	coda_copy_firmware(dev, fw->data, fw->size);
+	if (dev->devtype->sg2002)
+		memcpy(dev->codebuf.vaddr, fw->data, fw->size);
+	else
+		coda_copy_firmware(dev, fw->data, fw->size);
 	release_firmware(fw);
 
-	ret = coda_hw_init(dev);
-	if (ret < 0) {
-		v4l2_err(&dev->v4l2_dev, "HW initialization failed\n");
-		goto put_pm;
+	if (dev->sram_mux) {
+		ret = mux_state_select(dev->sram_mux);
+		if (ret)
+			goto put_pm;
 	}
 
-	ret = coda_check_firmware(dev);
+	ret = coda_hw_init(dev);
+	if (ret < 0)
+		v4l2_err(&dev->v4l2_dev, "HW initialization failed\n");
+	else
+		ret = coda_check_firmware(dev);
+	if (dev->sram_mux)
+		mux_state_deselect(dev->sram_mux);
 	if (ret < 0)
 		goto put_pm;
 
@@ -3055,6 +3179,7 @@ enum coda_platform {
 	CODA_IMX53,
 	CODA_IMX6Q,
 	CODA_IMX6DL,
+	CODA_SG2002,
 };
 
 static const struct coda_devtype coda_devdata[] = {
@@ -3132,9 +3257,22 @@ static const struct coda_devtype coda_devdata[] = {
 		.tempbuf_size = 204 * 1024,
 		.iram_size    = 0x1f000, /* leave 4k for suspend code */
 	},
+	[CODA_SG2002] = {
+		.sg2002       = true,
+		.firmware     = { "cnm/coda980.bin" },
+		/* Use the CODA9 command layout, with SG2002-specific setup. */
+		.product      = CODA_960,
+		.codecs       = sg2002_coda_codecs,
+		.num_codecs   = ARRAY_SIZE(sg2002_coda_codecs),
+		.vdevs        = sg2002_coda_video_devices,
+		.num_vdevs    = ARRAY_SIZE(sg2002_coda_video_devices),
+		.workbuf_size = 80 * 1024,
+		.tempbuf_size = 470 * 1024,
+	},
 };
 
 static const struct of_device_id coda_dt_ids[] = {
+	{ .compatible = "sophgo,sg2002-coda980", .data = &coda_devdata[CODA_SG2002] },
 	{ .compatible = "fsl,imx27-vpu", .data = &coda_devdata[CODA_IMX27] },
 	{ .compatible = "fsl,imx51-vpu", .data = &coda_devdata[CODA_IMX51] },
 	{ .compatible = "fsl,imx53-vpu", .data = &coda_devdata[CODA_IMX53] },
@@ -3170,27 +3308,51 @@ static int coda_probe(struct platform_device *pdev)
 		return PTR_ERR(dev->clk_ahb);
 	}
 
+	if (dev->devtype->sg2002) {
+		struct clk_bulk_data *clocks;
+		struct regmap *syscon;
+
+		ret = devm_clk_bulk_get_all_enabled(&pdev->dev, &clocks);
+		if (ret < 0)
+			return dev_err_probe(&pdev->dev, ret, "Failed to enable codec clocks\n");
+		dev->sram_mux = devm_mux_state_get_optional(&pdev->dev, NULL);
+		if (IS_ERR(dev->sram_mux))
+			return dev_err_probe(&pdev->dev, PTR_ERR(dev->sram_mux),
+					     "Failed to get codec SRAM mux\n");
+		if (!dev->sram_mux) {
+			syscon = syscon_regmap_lookup_by_phandle(np, "sophgo,vc-syscon");
+			if (IS_ERR(syscon))
+				return dev_err_probe(&pdev->dev, PTR_ERR(syscon),
+						     "Missing video control syscon\n");
+			ret = regmap_update_bits(syscon, 0x24, GENMASK(1, 0), 1);
+			if (ret)
+				return ret;
+		}
+	}
+
 	/* Get  memory for physical registers */
 	dev->regs_base = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(dev->regs_base))
 		return PTR_ERR(dev->regs_base);
 
-	/* IRQ */
-	irq = platform_get_irq_byname(pdev, "bit");
-	if (irq < 0)
-		irq = platform_get_irq(pdev, 0);
-	if (irq < 0)
-		return irq;
+	/* SG2002 uses bounded polling for picture completion. */
+	if (!dev->devtype->sg2002) {
+		irq = platform_get_irq_byname(pdev, "bit");
+		if (irq < 0)
+			irq = platform_get_irq(pdev, 0);
+		if (irq < 0)
+			return irq;
 
-	ret = devm_request_irq(&pdev->dev, irq, coda_irq_handler, 0,
-			       CODA_NAME "-video", dev);
-	if (ret < 0) {
-		dev_err(&pdev->dev, "failed to request irq: %d\n", ret);
-		return ret;
+		ret = devm_request_irq(&pdev->dev, irq, coda_irq_handler, 0,
+				       CODA_NAME "-video", dev);
+		if (ret < 0) {
+			dev_err(&pdev->dev, "failed to request irq: %d\n", ret);
+			return ret;
+		}
 	}
 
 	/* JPEG IRQ */
-	if (dev->devtype->product == CODA_960) {
+	if (dev->devtype->product == CODA_960 && !dev->devtype->sg2002) {
 		irq = platform_get_irq_byname(pdev, "jpeg");
 		if (irq < 0)
 			return irq;
@@ -3215,7 +3377,7 @@ static int coda_probe(struct platform_device *pdev)
 
 	/* Get IRAM pool from device tree */
 	pool = of_gen_pool_get(np, "iram", 0);
-	if (!pool) {
+	if (!pool && dev->devtype->iram_size) {
 		dev_err(&pdev->dev, "iram pool not available\n");
 		return -ENOMEM;
 	}
@@ -3255,11 +3417,12 @@ static int coda_probe(struct platform_device *pdev)
 	}
 
 	dev->iram.size = dev->devtype->iram_size;
-	dev->iram.vaddr = gen_pool_dma_alloc(dev->iram_pool, dev->iram.size,
-					     &dev->iram.paddr);
-	if (!dev->iram.vaddr) {
+	if (dev->iram.size)
+		dev->iram.vaddr = gen_pool_dma_alloc(dev->iram_pool, dev->iram.size,
+						   &dev->iram.paddr);
+	if (dev->iram.size && !dev->iram.vaddr) {
 		dev_warn(&pdev->dev, "unable to alloc iram\n");
-	} else {
+	} else if (dev->iram.vaddr) {
 		memset(dev->iram.vaddr, 0, dev->iram.size);
 		dev->iram.blob.data = dev->iram.vaddr;
 		dev->iram.blob.size = dev->iram.size;
@@ -3360,3 +3523,4 @@ module_platform_driver(coda_driver);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Javier Martin <javier.martin@vista-silicon.com>");
 MODULE_DESCRIPTION("Coda multi-standard codec V4L2 driver");
+MODULE_IMPORT_NS("DMA_BUF");
