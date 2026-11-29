@@ -36,6 +36,8 @@
 #define CODA_PARA_BUF_SIZE	(10 * 1024)
 #define CODA7_PS_BUF_SIZE	0x28000
 #define CODA9_PS_SAVE_SIZE	(512 * 1024)
+/* CODA980 reserves one 4 KiB slot for each SPS, PPS and rollback entry. */
+#define CODA980_PS_SAVE_SIZE	((64 + 256 + 8) * SZ_4K)
 #define CODA980_H264_BASELINE_PROFILE	66
 
 #define CODA_DEFAULT_GAMMA	4096
@@ -620,7 +622,8 @@ static int coda_alloc_context_buffers(struct coda_ctx *ctx,
 		size = dev->devtype->workbuf_size;
 		if (dev->devtype->product == CODA_960 &&
 		    q_data->fourcc == V4L2_PIX_FMT_H264)
-			size += CODA9_PS_SAVE_SIZE;
+			size += dev->devtype->sg2002 ?
+				CODA980_PS_SAVE_SIZE : CODA9_PS_SAVE_SIZE;
 		ret = coda_alloc_context_buf(ctx, &ctx->workbuf, size,
 					     "workbuf");
 		if (ret < 0)
