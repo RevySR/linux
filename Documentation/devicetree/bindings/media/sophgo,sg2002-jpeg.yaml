@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/sophgo,sg2002-jpeg.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sophgo SG2002 JPEG processing unit
+
+maintainers: []
+
+description:
+  Standalone JPEG encoder and decoder with an internal bitstream buffer
+  and direct DMA addresses for image planes.
+
+properties:
+  compatible:
+    const: sophgo,sg2002-jpeg
+  reg:
+    maxItems: 1
+  clocks:
+    items:
+      - description: Video AXI bus clock
+      - description: JPEG core clock
+      - description: JPEG APB clock
+      - description: Video codec source clock 0
+      - description: Video codec source clock 1
+      - description: Video codec source clock 2
+      - description: Video control register clock
+  clock-names:
+    items:
+      - const: axi
+      - const: per
+      - const: ahb
+      - const: src0
+      - const: src1
+      - const: src2
+      - const: cfg
+  resets:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - resets
+
+additionalProperties: false
