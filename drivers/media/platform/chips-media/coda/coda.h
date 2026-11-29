@@ -56,7 +56,9 @@ enum coda_product {
 struct coda_video_device;
 
 struct coda_devtype {
-	bool				sg2002;
+	bool			standalone_jpeg;
+	const char		*card_name;
+	bool				sg2002_coda980;
 	char			*firmware[3];
 	enum coda_product	product;
 	const struct coda_codec	*codecs;
@@ -223,6 +225,7 @@ struct coda_internal_frame {
 };
 
 struct coda_ctx {
+	u32 jpeg_picture_status;
 	struct coda_dev			*dev;
 	struct mutex			buffer_mutex;
 	struct work_struct		pic_run_work;
@@ -305,6 +308,7 @@ extern int coda_debug;
 	} while (0)
 
 void coda_write(struct coda_dev *dev, u32 data, u32 reg);
+int coda_jpu_reset(struct coda_dev *dev);
 unsigned int coda_read(struct coda_dev *dev, u32 reg);
 void coda_write_base(struct coda_ctx *ctx, struct coda_q_data *q_data,
 		     struct vb2_v4l2_buffer *buf, unsigned int reg_y);

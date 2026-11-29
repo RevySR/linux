@@ -7,6 +7,7 @@
 
 #include <linux/unaligned.h>
 #include <linux/irqreturn.h>
+#include <linux/iopoll.h>
 #include <linux/kernel.h>
 #include <linux/ktime.h>
 #include <linux/slab.h>
@@ -479,7 +480,7 @@ static void coda9_jpeg_qmat_setup(struct coda_ctx *ctx)
 	coda9_jpeg_write_qmat_tab(dev, qmat_tab[qmat_index[2]], 0x80);
 }
 
-static void coda9_jpeg_dec_bbc_gbu_setup(struct coda_ctx *ctx,
+static int coda9_jpeg_dec_bbc_gbu_setup(struct coda_ctx *ctx,
 					 struct vb2_buffer *buf, u32 ecs_offset)
 {
 	struct coda_dev *dev = ctx->dev;
@@ -487,9 +488,14 @@ static void coda9_jpeg_dec_bbc_gbu_setup(struct coda_ctx *ctx,
 	u32 bbc_base_addr, end_addr;
 	int bbc_cur_pos;
 	int ret, val;
+	unsigned int payload = vb2_get_plane_payload(buf, 0);
+	unsigned long size = vb2_plane_size(buf, 0);
+
+	if (dev->devtype->standalone_jpeg && size - payload < 1024)
+		return -EINVAL;
 
 	bbc_base_addr = vb2_dma_contig_plane_dma_addr(buf, 0);
-	end_addr = bbc_base_addr + vb2_get_plane_payload(buf, 0);
+	end_addr = bbc_base_addr + payload;
 
 	page_ptr = ecs_offset / 256;
 	word_ptr = (ecs_offset % 256) / 4;
@@ -515,9 +521,10 @@ static void coda9_jpeg_dec_bbc_gbu_setup(struct coda_ctx *ctx,
 	coda_write(dev, (bbc_cur_pos & 1) << 6, CODA9_REG_JPEG_BBC_INT_ADDR);
 	coda_write(dev, 64, CODA9_REG_JPEG_BBC_DATA_CNT);
 	coda_write(dev, 0, CODA9_REG_JPEG_BBC_COMMAND);
-	do {
-		ret = coda_read(dev, CODA9_REG_JPEG_BBC_BUSY);
-	} while (ret == 1);
+	ret = read_poll_timeout(coda_read, val, val != 1, 10, 100000,
+				false, dev, CODA9_REG_JPEG_BBC_BUSY);
+	if (ret)
+		return ret;
 
 	bbc_cur_pos++;
 	coda_write(dev, bbc_cur_pos, CODA9_REG_JPEG_BBC_CUR_POS);
@@ -526,9 +533,10 @@ static void coda9_jpeg_dec_bbc_gbu_setup(struct coda_ctx *ctx,
 	coda_write(dev, (bbc_cur_pos & 1) << 6, CODA9_REG_JPEG_BBC_INT_ADDR);
 	coda_write(dev, 64, CODA9_REG_JPEG_BBC_DATA_CNT);
 	coda_write(dev, 0, CODA9_REG_JPEG_BBC_COMMAND);
-	do {
-		ret = coda_read(dev, CODA9_REG_JPEG_BBC_BUSY);
-	} while (ret == 1);
+	ret = read_poll_timeout(coda_read, val, val != 1, 10, 100000,
+				false, dev, CODA9_REG_JPEG_BBC_BUSY);
+	if (ret)
+		return ret;
 
 	bbc_cur_pos++;
 	coda_write(dev, bbc_cur_pos, CODA9_REG_JPEG_BBC_CUR_POS);
@@ -548,6 +556,8 @@ static void coda9_jpeg_dec_bbc_gbu_setup(struct coda_ctx *ctx,
 	coda_write(dev, 4, CODA9_REG_JPEG_GBU_CTRL);
 	coda_write(dev, bit_ptr, CODA9_REG_JPEG_GBU_FF_RPTR);
 	coda_write(dev, 3, CODA9_REG_JPEG_GBU_CTRL);
+
+	return 0;
 }
 
 static const int bus_req_num[] = {
@@ -1067,6 +1077,19 @@ static int coda9_jpeg_start_encoding(struct coda_ctx *ctx)
 	return 0;
 }
 
+static void coda_jpu_set_planes(struct coda_ctx *ctx, struct coda_q_data *format,
+				struct vb2_v4l2_buffer *buf)
+{
+	struct coda_dev *dev = ctx->dev;
+	unsigned int stride = format->bytesperline;
+	bool nv12 = format->fourcc == V4L2_PIX_FMT_NV12;
+
+	coda_write(dev, nv12 ? CODA_JPU_DPB_NV12 : 0, CODA9_REG_JPEG_DPB_CONFIG);
+	coda_write_base(ctx, format, buf, CODA_JPU_DPB_BASE_Y);
+	coda_write(dev, stride, CODA_JPU_DPB_YSTRIDE);
+	coda_write(dev, nv12 ? stride : stride / 2, CODA_JPU_DPB_CSTRIDE);
+}
+
 static int coda9_jpeg_prepare_encode(struct coda_ctx *ctx)
 {
 	struct coda_q_data *q_data_src;
@@ -1095,7 +1118,8 @@ static int coda9_jpeg_prepare_encode(struct coda_ctx *ctx)
 	src_buf->flags |= V4L2_BUF_FLAG_KEYFRAME;
 	src_buf->flags &= ~V4L2_BUF_FLAG_PFRAME;
 
-	coda_set_gdi_regs(ctx);
+	if (!dev->devtype->standalone_jpeg)
+		coda_set_gdi_regs(ctx);
 
 	start_addr = vb2_dma_contig_plane_dma_addr(&dst_buf->vb2_buf, 0);
 	end_addr = start_addr + vb2_plane_size(&dst_buf->vb2_buf, 0);
@@ -1172,30 +1196,34 @@ static int coda9_jpeg_prepare_encode(struct coda_ctx *ctx)
 
 	coda_write(dev, mcu_info[chroma_format], CODA9_REG_JPEG_MCU_INFO);
 
-	coda_write(dev, 1, CODA9_GDI_CONTROL);
-	timeout = ktime_add_us(ktime_get(), 100000);
-	do {
-		ret = coda_read(dev, CODA9_GDI_STATUS);
-		if (ktime_compare(ktime_get(), timeout) > 0) {
-			v4l2_err(&dev->v4l2_dev, "timeout waiting for GDI\n");
-			return -ETIMEDOUT;
-		}
-	} while (!ret);
+	if (dev->devtype->standalone_jpeg) {
+		coda_jpu_set_planes(ctx, q_data_src, src_buf);
+	} else {
+		coda_write(dev, 1, CODA9_GDI_CONTROL);
+		timeout = ktime_add_us(ktime_get(), 100000);
+		do {
+			ret = coda_read(dev, CODA9_GDI_STATUS);
+			if (ktime_compare(ktime_get(), timeout) > 0) {
+				v4l2_err(&dev->v4l2_dev, "timeout waiting for GDI\n");
+				return -ETIMEDOUT;
+			}
+		} while (!ret);
 
-	coda_write(dev, (chroma_format << 17) | (chroma_interleave << 16) |
-		   q_data_src->bytesperline, CODA9_GDI_INFO_CONTROL);
-	/* The content of this register seems to be irrelevant: */
-	coda_write(dev, aligned_width << 16 | aligned_height,
-		   CODA9_GDI_INFO_PIC_SIZE);
+		coda_write(dev, (chroma_format << 17) | (chroma_interleave << 16) |
+			   q_data_src->bytesperline, CODA9_GDI_INFO_CONTROL);
+		/* The content of this register seems to be irrelevant: */
+		coda_write(dev, aligned_width << 16 | aligned_height,
+			   CODA9_GDI_INFO_PIC_SIZE);
 
-	coda_write_base(ctx, q_data_src, src_buf, CODA9_GDI_INFO_BASE_Y);
+		coda_write_base(ctx, q_data_src, src_buf, CODA9_GDI_INFO_BASE_Y);
 
-	coda_write(dev, 0, CODA9_REG_JPEG_DPB_BASE00);
-	coda_write(dev, 0, CODA9_GDI_CONTROL);
-	coda_write(dev, 1, CODA9_GDI_PIC_INIT_HOST);
+		coda_write(dev, 0, CODA9_REG_JPEG_DPB_BASE00);
+		coda_write(dev, 0, CODA9_GDI_CONTROL);
+		coda_write(dev, 1, CODA9_GDI_PIC_INIT_HOST);
 
-	coda_write(dev, 1, CODA9_GDI_WPROT_ERR_CLR);
-	coda_write(dev, 0, CODA9_GDI_WPROT_RGN_EN);
+		coda_write(dev, 1, CODA9_GDI_WPROT_ERR_CLR);
+		coda_write(dev, 0, CODA9_GDI_WPROT_RGN_EN);
+	}
 
 	trace_coda_jpeg_run(ctx, src_buf);
 
@@ -1236,6 +1264,13 @@ static void coda9_jpeg_finish_encode(struct coda_ctx *ctx)
 	vb2_set_plane_payload(&dst_buf->vb2_buf, 0, wr_ptr - start_ptr);
 
 	err_mb = coda_read(dev, CODA9_REG_JPEG_PIC_ERRMB);
+	if (dev->devtype->standalone_jpeg) {
+		u32 status = ctx->jpeg_picture_status;
+
+		coda_write(dev, status, CODA9_REG_JPEG_PIC_STATUS);
+		if (status & (CODA9_JPEG_STATUS_ERROR | CODA9_JPEG_STATUS_OVERFLOW))
+			err_mb |= status;
+	}
 	if (err_mb)
 		coda_dbg(1, ctx, "ERRMB: 0x%x\n", err_mb);
 
@@ -1354,14 +1389,8 @@ static int coda9_jpeg_prepare_decode(struct coda_ctx *ctx)
 		return chroma_format;
 
 	ret = coda_jpeg_decode_header(ctx, &src_buf->vb2_buf);
-	if (ret < 0) {
-		src_buf = v4l2_m2m_src_buf_remove(ctx->fh.m2m_ctx);
-		dst_buf = v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
-		v4l2_m2m_buf_done(src_buf, VB2_BUF_STATE_DONE);
-		v4l2_m2m_buf_done(dst_buf, VB2_BUF_STATE_ERROR);
-
-		return ret;
-	}
+	if (ret < 0)
+		goto fail;
 
 	/* Round image dimensions to multiple of MCU size */
 	aligned_width = round_up(q_data_src->width, width_align[chroma_format]);
@@ -1371,7 +1400,8 @@ static int coda9_jpeg_prepare_decode(struct coda_ctx *ctx)
 			 aligned_width, q_data_dst->bytesperline);
 	}
 
-	coda_set_gdi_regs(ctx);
+	if (!dev->devtype->standalone_jpeg)
+		coda_set_gdi_regs(ctx);
 
 	val = ctx->params.jpeg_huff_ac_index[0] << 12 |
 	      ctx->params.jpeg_huff_ac_index[1] << 11 |
@@ -1404,8 +1434,10 @@ static int coda9_jpeg_prepare_decode(struct coda_ctx *ctx)
 
 	coda9_jpeg_qmat_setup(ctx);
 
-	coda9_jpeg_dec_bbc_gbu_setup(ctx, &src_buf->vb2_buf,
-				     ctx->jpeg_ecs_offset);
+	ret = coda9_jpeg_dec_bbc_gbu_setup(ctx, &src_buf->vb2_buf,
+					   ctx->jpeg_ecs_offset);
+	if (ret)
+		goto fail;
 
 	coda_write(dev, 0, CODA9_REG_JPEG_RST_INDEX);
 	coda_write(dev, 0, CODA9_REG_JPEG_RST_COUNT);
@@ -1416,31 +1448,43 @@ static int coda9_jpeg_prepare_decode(struct coda_ctx *ctx)
 
 	coda_write(dev, 0, CODA9_REG_JPEG_ROT_INFO);
 
-	coda_write(dev, 1, CODA9_GDI_CONTROL);
-	do {
-		ret = coda_read(dev, CODA9_GDI_STATUS);
-	} while (!ret);
+	if (dev->devtype->standalone_jpeg) {
+		coda_jpu_set_planes(ctx, q_data_dst, dst_buf);
+	} else {
+		coda_write(dev, 1, CODA9_GDI_CONTROL);
+		do {
+			ret = coda_read(dev, CODA9_GDI_STATUS);
+		} while (!ret);
 
-	val = (chroma_format << 17) | (chroma_interleave << 16) |
-	      q_data_dst->bytesperline;
-	if (ctx->tiled_map_type == GDI_TILED_FRAME_MB_RASTER_MAP)
-		val |= 3 << 20;
-	coda_write(dev, val, CODA9_GDI_INFO_CONTROL);
+		val = (chroma_format << 17) | (chroma_interleave << 16) |
+		      q_data_dst->bytesperline;
+		if (ctx->tiled_map_type == GDI_TILED_FRAME_MB_RASTER_MAP)
+			val |= 3 << 20;
+		coda_write(dev, val, CODA9_GDI_INFO_CONTROL);
 
-	coda_write(dev, aligned_width << 16 | aligned_height,
-			CODA9_GDI_INFO_PIC_SIZE);
+		coda_write(dev, aligned_width << 16 | aligned_height,
+				CODA9_GDI_INFO_PIC_SIZE);
 
-	coda_write_base(ctx, q_data_dst, dst_buf, CODA9_GDI_INFO_BASE_Y);
+		coda_write_base(ctx, q_data_dst, dst_buf, CODA9_GDI_INFO_BASE_Y);
 
-	coda_write(dev, 0, CODA9_REG_JPEG_DPB_BASE00);
-	coda_write(dev, 0, CODA9_GDI_CONTROL);
-	coda_write(dev, 1, CODA9_GDI_PIC_INIT_HOST);
+		coda_write(dev, 0, CODA9_REG_JPEG_DPB_BASE00);
+		coda_write(dev, 0, CODA9_GDI_CONTROL);
+		coda_write(dev, 1, CODA9_GDI_PIC_INIT_HOST);
+	}
 
 	trace_coda_jpeg_run(ctx, src_buf);
 
 	coda_write(dev, 1, CODA9_REG_JPEG_PIC_START);
 
 	return 0;
+
+fail:
+	v4l2_m2m_src_buf_remove(ctx->fh.m2m_ctx);
+	v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
+	v4l2_m2m_buf_done(src_buf, VB2_BUF_STATE_DONE);
+	v4l2_m2m_buf_done(dst_buf, VB2_BUF_STATE_ERROR);
+
+	return ret;
 }
 
 static void coda9_jpeg_finish_decode(struct coda_ctx *ctx)
@@ -1451,6 +1495,13 @@ static void coda9_jpeg_finish_decode(struct coda_ctx *ctx)
 	u32 err_mb;
 
 	err_mb = coda_read(dev, CODA9_REG_JPEG_PIC_ERRMB);
+	if (dev->devtype->standalone_jpeg) {
+		u32 status = ctx->jpeg_picture_status;
+
+		coda_write(dev, status, CODA9_REG_JPEG_PIC_STATUS);
+		if (status & (CODA9_JPEG_STATUS_ERROR | CODA9_JPEG_STATUS_OVERFLOW))
+			err_mb |= status;
+	}
 	if (err_mb)
 		v4l2_err(&dev->v4l2_dev, "ERRMB: 0x%x\n", err_mb);
 
