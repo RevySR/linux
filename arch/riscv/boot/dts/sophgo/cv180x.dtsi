@@ -466,6 +466,20 @@
 			};
 		};
 
+		coda980: video-codec@b010000 {
+			compatible = "sophgo,sg2002-coda980";
+			reg = <0x0b010000 0x10000>;
+			interrupts = <SOC_PERIPHERAL_IRQ(21) IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "bit";
+			clocks = <&clk CLK_H264C>, <&clk CLK_APB_H264C>,
+				 <&clk CLK_AXI_VIDEO_CODEC>, <&clk CLK_VC_SRC0>,
+				 <&clk CLK_CFG_REG_VC>;
+			clock-names = "per", "ahb", "axi", "src", "cfg";
+			resets = <&rst RST_H264C>;
+			sophgo,vc-syscon = <&vc_syscon>;
+			status = "disabled";
+		};
+
 		vpu: video-codec@b020000 {
 			compatible = "sophgo,cv1800b-wave420l";
 			reg = <0x0b020000 0x10000>;

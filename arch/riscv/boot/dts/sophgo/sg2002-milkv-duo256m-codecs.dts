@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+#include "sg2002-milkv-duo256m.dts"
+
+&vc_syscon {
+	compatible = "sophgo,cv1800b-vc-syscon", "syscon", "simple-mfd";
+
+	vc_sram_mux: mux-controller {
+		compatible = "mmio-mux";
+		#mux-control-cells = <0>;
+		#mux-state-cells = <1>;
+		mux-reg-masks = <0x24 0x3>;
+	};
+};
+
+&coda980 {
+	mux-states = <&vc_sram_mux 1>;
+	status = "okay";
+};
+
+&vpu {
+	mux-states = <&vc_sram_mux 2>;
+};

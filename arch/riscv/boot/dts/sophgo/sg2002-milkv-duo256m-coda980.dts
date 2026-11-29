@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+#include "sg2002-milkv-duo256m.dts"
+
+&vpu {
+	status = "disabled";
+};
+
+&coda980 {
+	status = "okay";
+};
