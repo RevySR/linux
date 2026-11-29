@@ -37,6 +37,19 @@
 			#clock-cells = <1>;
 		};
 
+		jpu: jpeg-codec@b000000 {
+			compatible = "sophgo,sg2002-jpeg";
+			reg = <0x0b000000 0x300>;
+			clocks = <&clk CLK_AXI_VIDEO_CODEC>, <&clk CLK_JPEG>,
+				 <&clk CLK_APB_JPEG>, <&clk CLK_VC_SRC0>,
+				 <&clk CLK_VC_SRC1>, <&clk CLK_VC_SRC2>,
+				 <&clk CLK_CFG_REG_VC>;
+			clock-names = "axi", "per", "ahb", "src0", "src1",
+				      "src2", "cfg";
+			resets = <&rst RST_JPEG>;
+			status = "disabled";
+		};
+
 		plic: interrupt-controller@70000000 {
 			compatible = "sophgo,sg2002-plic", "thead,c900-plic";
 			reg = <0x70000000 0x4000000>;

@@ -17,6 +17,10 @@
 	status = "okay";
 };
 
+&jpu {
+	status = "okay";
+};
+
 &vpu {
 	mux-states = <&vc_sram_mux 2>;
 };
