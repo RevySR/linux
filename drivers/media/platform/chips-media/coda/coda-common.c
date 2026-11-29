@@ -1119,6 +1119,8 @@ static void coda_wake_up_capture_queue(struct coda_ctx *ctx)
 	wake_up(&dst_vq->done_wq);
 }
 
+static bool coda_mark_last_dst_buf(struct coda_ctx *ctx);
+
 static int coda_encoder_cmd(struct file *file, void *fh,
 			    struct v4l2_encoder_cmd *ec)
 {
@@ -1144,11 +1146,11 @@ static int coda_encoder_cmd(struct file *file, void *fh,
 		ctx->bit_stream_param |= CODA_BIT_STREAM_END_FLAG;
 
 		/*
-		 * If the last output buffer has already been taken from the
-		 * queue, wake up the capture queue and signal end of stream
-		 * via the -EPIPE mechanism.
+		 * Preserve completed capture buffers when the last source
+		 * buffer has already been encoded.
 		 */
-		coda_wake_up_capture_queue(ctx);
+		if (!coda_mark_last_dst_buf(ctx))
+			coda_wake_up_capture_queue(ctx);
 	}
 	mutex_unlock(&ctx->wakeup_mutex);
 
