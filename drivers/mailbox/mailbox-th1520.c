@@ -557,8 +557,14 @@ static const struct th1520_mbox_driver_data th1520_c910t_data = {
 	.idx = TH_1520_MBOX_ICU_KERNEL_CPU0,
 };
 
+/* The A210 application processors own mailbox 1. */
+static const struct th1520_mbox_driver_data a210_ap_data = {
+	.idx = 1,
+};
+
 static const struct of_device_id th1520_mbox_dt_ids[] = {
 	{ .compatible = "thead,th1520-mbox", .data = &th1520_c910t_data },
+	{ .compatible = "zhihe,a210-ap-mailbox", .data = &a210_ap_data },
 	{}
 };
 MODULE_DEVICE_TABLE(of, th1520_mbox_dt_ids);
