@@ -6,11 +6,18 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 
 title: T-head TH1520 Mailbox Controller
 
-description:
+description: |
   The T-head mailbox controller enables communication and coordination between
   cores within the SoC by passing messages (e.g., data, status, and control)
   through mailbox channels. It also allows one core to signal another processor
   using interrupts via the Interrupt Controller Unit (ICU).
+
+  The Zhihe A210 has two mailboxes: mailbox 0 for its E902 core and mailbox 1
+  for the application processors. Page 1 of the application processor mailbox
+  holds its interrupt registers. Pages 0, 2 and 3 are channels 0, 2 and 3. They
+  connect to E902 through pages 1, 2 and 3 of the E902 mailbox, in this order.
+  Each mailbox has one clock. The local clock is the clock of mailbox 1, and
+  the three remote clocks all use the clock of mailbox 0.
 
 maintainers:
   - Michal Wilczynski <m.wilczynski@samsung.com>
@@ -22,6 +29,7 @@ properties:
       - thead,th1520-mbox-e902
       - thead,th1520-mbox-c906
       - thead,th1520-mbox-c910r
+      - zhihe,a210-ap-mailbox
 
   clocks:
     items:
@@ -71,6 +79,16 @@ required:
   - interrupts
   - '#mbox-cells'
 
+allOf:
+  - if:
+      properties:
+        compatible:
+          const: zhihe,a210-ap-mailbox
+    then:
+      properties:
+        '#mbox-cells':
+          const: 2
+
 additionalProperties: false
 
 examples:
@@ -93,4 +111,19 @@ examples:
         interrupts = <28>;
         #mbox-cells = <2>;
       };
+    };
+
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    mailbox@320000 {
+        compatible = "zhihe,a210-ap-mailbox";
+        reg = <0x320000 0x4000>, <0x311000 0x1000>,
+              <0x312000 0x1000>, <0x313000 0x1000>;
+        reg-names = "local", "remote-icu0", "remote-icu1", "remote-icu2";
+        clocks = <&mbox1_pclk>, <&mbox0_pclk>, <&mbox0_pclk>, <&mbox0_pclk>;
+        clock-names = "clk-local", "clk-remote-icu0", "clk-remote-icu1",
+                      "clk-remote-icu2";
+        interrupts = <336 IRQ_TYPE_LEVEL_HIGH>;
+        #mbox-cells = <2>;
     };
