@@ -27,6 +27,7 @@
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 #include <linux/videodev2.h>
 #include <linux/ratelimit.h>
@@ -1838,11 +1839,35 @@ static int coda_queue_setup(struct vb2_queue *vq,
 	q_data = get_q_data(ctx, vq->type);
 	size = q_data->sizeimage;
 
-	if (*nplanes)
-		return sizes[0] < size ? -EINVAL : 0;
+	if (*nplanes) {
+		if (sizes[0] < size)
+			return -EINVAL;
+		size = sizes[0];
+	} else {
+		*nplanes = 1;
+		sizes[0] = size;
+	}
 
-	*nplanes = 1;
-	sizes[0] = size;
+	/*
+	 * Both CODA980 decoder queues use system memory. At 1080p two
+	 * full queues would consume 191 MiB on a 256 MiB board. Budget
+	 * 32 MiB per queue, including earlier CREATE_BUFS allocations.
+	 */
+	if (ctx->dev->devtype->sg2002_coda980 &&
+	    ctx->inst_type == CODA_INST_DECODER && vq->memory == VB2_MEMORY_MMAP) {
+		unsigned long available = SZ_32M;
+		unsigned int i;
+
+		for (i = 0; i < vq->max_num_buffers; i++) {
+			struct vb2_buffer *vb = vb2_get_buffer(vq, i);
+
+			if (vb)
+				available -= PAGE_ALIGN(vb2_plane_size(vb, 0));
+		}
+		if (!size || size > available)
+			return -ENOMEM;
+		*nbuffers = min_t(unsigned int, *nbuffers, available / PAGE_ALIGN(size));
+	}
 
 	coda_dbg(1, ctx, "get %d buffer(s) of size %d each.\n", *nbuffers,
 		 size);
