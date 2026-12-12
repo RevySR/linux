@@ -2080,6 +2080,36 @@ void coda_free_aux_buf(struct coda_dev *dev,
 	}
 }
 
+static int coda_hw_init(struct coda_dev *dev);
+
+static int coda_prepare_streaming(struct vb2_queue *q)
+{
+	struct coda_ctx *ctx = vb2_get_drv_priv(q);
+	struct coda_dev *dev = ctx->dev;
+	int ret;
+
+	if (!dev->sram_mux)
+		return 0;
+
+	/* OUTPUT can parse the sequence header before CAPTURE starts. */
+	if (!ctx->sram_users) {
+		ret = mux_state_try_select(dev->sram_mux);
+		if (ret)
+			return ret;
+
+		/* The encoder needs a clean firmware context after decode. */
+		if (ctx->inst_type == CODA_INST_ENCODER) {
+			ret = coda_hw_init(dev);
+			if (ret) {
+				mux_state_deselect(dev->sram_mux);
+				return ret;
+			}
+		}
+	}
+	ctx->sram_users++;
+	return 0;
+}
+
 static int coda_start_streaming(struct vb2_queue *q, unsigned int count)
 {
 	struct coda_ctx *ctx = vb2_get_drv_priv(q);
@@ -2213,6 +2243,7 @@ out:
 
 err:
 	if (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT) {
+		ctx->streamon_out = 0;
 		list_for_each_entry_safe(m2m_buf, tmp, &list, list) {
 			list_del(&m2m_buf->list);
 			v4l2_m2m_buf_done(&m2m_buf->vb, VB2_BUF_STATE_QUEUED);
@@ -2220,16 +2251,37 @@ err:
 		while ((buf = v4l2_m2m_src_buf_remove(ctx->fh.m2m_ctx)))
 			v4l2_m2m_buf_done(buf, VB2_BUF_STATE_QUEUED);
 	} else {
+		ctx->streamon_cap = 0;
 		while ((buf = v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx)))
 			v4l2_m2m_buf_done(buf, VB2_BUF_STATE_QUEUED);
 	}
 	return ret;
 }
 
+static void coda_end_sequence(struct coda_ctx *ctx)
+{
+	struct coda_buffer_meta *meta, *tmp;
+
+	if (ctx->ops->seq_end_work) {
+		queue_work(ctx->dev->workqueue, &ctx->seq_end_work);
+		flush_work(&ctx->seq_end_work);
+	}
+	spin_lock(&ctx->buffer_meta_lock);
+	list_for_each_entry_safe(meta, tmp, &ctx->buffer_meta_list, list) {
+		list_del(&meta->list);
+		kfree(meta);
+	}
+	ctx->num_metas = 0;
+	spin_unlock(&ctx->buffer_meta_lock);
+	kfifo_init(&ctx->bitstream_fifo, ctx->bitstream.vaddr, ctx->bitstream.size);
+	ctx->runcounter = 0;
+	ctx->aborting = 0;
+	ctx->hold = false;
+}
+
 static void coda_stop_streaming(struct vb2_queue *q)
 {
 	struct coda_ctx *ctx = vb2_get_drv_priv(q);
-	struct coda_dev *dev = ctx->dev;
 	struct vb2_v4l2_buffer *buf;
 	bool stop;
 
@@ -2256,37 +2308,32 @@ static void coda_stop_streaming(struct vb2_queue *q)
 			v4l2_m2m_buf_done(buf, VB2_BUF_STATE_ERROR);
 	}
 
-	if (stop) {
-		struct coda_buffer_meta *meta;
-
-		if (ctx->ops->seq_end_work) {
-			queue_work(dev->workqueue, &ctx->seq_end_work);
-			flush_work(&ctx->seq_end_work);
-		}
-		spin_lock(&ctx->buffer_meta_lock);
-		while (!list_empty(&ctx->buffer_meta_list)) {
-			meta = list_first_entry(&ctx->buffer_meta_list,
-						struct coda_buffer_meta, list);
-			list_del(&meta->list);
-			kfree(meta);
-		}
-		ctx->num_metas = 0;
-		spin_unlock(&ctx->buffer_meta_lock);
-		kfifo_init(&ctx->bitstream_fifo,
-			ctx->bitstream.vaddr, ctx->bitstream.size);
-		ctx->runcounter = 0;
-		ctx->aborting = 0;
-		ctx->hold = false;
-	}
+	if (stop)
+		coda_end_sequence(ctx);
 
 	if (!ctx->streamon_out && !ctx->streamon_cap)
 		ctx->bit_stream_param &= ~CODA_BIT_STREAM_END_FLAG;
+}
+
+static void coda_unprepare_streaming(struct vb2_queue *q)
+{
+	struct coda_ctx *ctx = vb2_get_drv_priv(q);
+
+	if (!ctx->dev->sram_mux || --ctx->sram_users)
+		return;
+
+	/* Also finish a sequence started by OUTPUT alone. */
+	if (ctx->initialized || ctx->num_metas)
+		coda_end_sequence(ctx);
+	mux_state_deselect(ctx->dev->sram_mux);
 }
 
 static const struct vb2_ops coda_qops = {
 	.queue_setup		= coda_queue_setup,
 	.buf_prepare		= coda_buf_prepare,
 	.buf_queue		= coda_buf_queue,
+	.prepare_streaming	= coda_prepare_streaming,
+	.unprepare_streaming	= coda_unprepare_streaming,
 	.start_streaming	= coda_start_streaming,
 	.stop_streaming		= coda_stop_streaming,
 };
@@ -2717,7 +2764,7 @@ int coda_decoder_queue_init(void *priv, struct vb2_queue *src_vq,
  * File operations
  */
 
-static int coda_open_context(struct file *file)
+static int coda_open(struct file *file)
 {
 	struct video_device *vdev = video_devdata(file);
 	struct coda_dev *dev = video_get_drvdata(vdev);
@@ -2853,8 +2900,6 @@ err_coda_max:
 	return ret;
 }
 
-static int coda_hw_init(struct coda_dev *dev);
-
 int coda_jpu_reset(struct coda_dev *dev)
 {
 	int ret;
@@ -2864,33 +2909,6 @@ int coda_jpu_reset(struct coda_dev *dev)
 		return ret;
 	udelay(2);
 	return reset_control_deassert(dev->rstc);
-}
-
-static int coda_open(struct file *file)
-{
-	struct coda_dev *dev = video_drvdata(file);
-	int ret;
-
-	if (dev->sram_mux) {
-		ret = mux_state_try_select(dev->sram_mux);
-		if (ret)
-			return ret;
-
-		/* The encoder requires a clean firmware context after decode. */
-		if (to_coda_video_device(video_devdata(file))->type == CODA_INST_ENCODER) {
-			ret = coda_hw_init(dev);
-			if (ret)
-				goto deselect;
-		}
-	}
-
-	ret = coda_open_context(file);
-	if (!ret)
-		return 0;
-deselect:
-	if (ret && dev->sram_mux)
-		mux_state_deselect(dev->sram_mux);
-	return ret;
 }
 
 static int coda_release(struct file *file)
@@ -2929,9 +2947,6 @@ static int coda_release(struct file *file)
 		ctx->ops->release(ctx);
 	debugfs_remove_recursive(ctx->debugfs_entry);
 	kfree(ctx);
-
-	if (dev->sram_mux)
-		mux_state_deselect(dev->sram_mux);
 
 	return 0;
 }

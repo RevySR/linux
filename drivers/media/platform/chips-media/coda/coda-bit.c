@@ -90,7 +90,7 @@ static void coda_command_async(struct coda_ctx *ctx, int cmd)
 
 	coda_write(dev, CODA_REG_BIT_BUSY_FLAG, CODA_REG_BIT_BUSY);
 
-	coda_write(dev, ctx->idx, CODA_REG_BIT_RUN_INDEX);
+	coda_write(dev, dev->sram_mux ? 0 : ctx->idx, CODA_REG_BIT_RUN_INDEX);
 	coda_write(dev, ctx->params.codec_mode, CODA_REG_BIT_RUN_COD_STD);
 	coda_write(dev, ctx->params.codec_mode_aux, CODA7_REG_BIT_RUN_AUX_STD);
 
@@ -212,6 +212,8 @@ int coda_bitstream_flush(struct coda_ctx *ctx)
 	int ret;
 
 	if (ctx->inst_type != CODA_INST_DECODER || !ctx->use_bit)
+		return 0;
+	if (ctx->dev->sram_mux && !ctx->initialized)
 		return 0;
 
 	ret = coda_command_sync(ctx, CODA_COMMAND_DEC_BUF_FLUSH);
@@ -444,11 +446,13 @@ void coda_bit_stream_end_flag(struct coda_ctx *ctx)
 	struct coda_dev *dev = ctx->dev;
 
 	ctx->bit_stream_param |= CODA_BIT_STREAM_END_FLAG;
+	if (dev->sram_mux && !ctx->sram_users)
+		return;
 
 	/* If this context is currently running, update the hardware flag */
 	if (ctx->use_bit && dev->devtype->product == CODA_960 &&
 	    coda_isbusy(dev) &&
-	    (ctx->idx == coda_read(dev, CODA_REG_BIT_RUN_INDEX))) {
+	    (dev->sram_mux || ctx->idx == coda_read(dev, CODA_REG_BIT_RUN_INDEX))) {
 		coda_write(dev, ctx->bit_stream_param,
 			   CODA_REG_BIT_BIT_STREAM_PARAM);
 	}
