@@ -2421,6 +2421,7 @@ static int coda980_copy_frame(struct coda_ctx *ctx,
 			      struct vb2_buffer *vb)
 {
 	struct coda_q_data *format = get_q_data(ctx, V4L2_BUF_TYPE_VIDEO_CAPTURE);
+	const struct v4l2_rect *crop = &format->rect;
 	struct dma_buf *dmabuf = vb->planes[0].dbuf;
 	unsigned int stride = ctx->frame_stride;
 	unsigned int height = ctx->frame_height;
@@ -2436,7 +2437,10 @@ static int coda980_copy_frame(struct coda_ctx *ctx,
 
 	if (!dst)
 		return -EFAULT;
-	if (stride * height * 3 / 2 > frame->buf.size ||
+	if (crop->left < 0 || crop->top < 0 ||
+	    crop->left + crop->width > stride || crop->top + crop->height > height ||
+	    crop->width > dst_stride || crop->height > dst_height ||
+	    stride * height * 3 / 2 > frame->buf.size ||
 	    dst_stride * dst_height * 3 / 2 > vb2_plane_size(vb, 0))
 		return -EINVAL;
 
@@ -2455,16 +2459,23 @@ static int coda980_copy_frame(struct coda_ctx *ctx,
 		unsigned int div = i && count == 3 ? 2 : 1;
 		unsigned int src_pitch = stride / div;
 		unsigned int dst_pitch = dst_stride / div;
-		unsigned int src_rows = i ? height / 2 : height;
+		unsigned int top = i ? crop->top / 2 : crop->top;
+		unsigned int rows = i ? crop->height / 2 : crop->height;
 		unsigned int dst_rows = i ? dst_height / 2 : dst_height;
-		unsigned int rows = min(src_rows, dst_rows);
-		unsigned int bytes = min(src_pitch, dst_pitch);
+		unsigned int bytes = crop->width / div;
 
-		if (src_pitch < dst_pitch || src_rows < dst_rows)
-			memset(dst, 0, dst_pitch * dst_rows);
-		for (row = 0; row < rows; row++)
-			memcpy(dst + row * dst_pitch,
-			       planes[i] + row * src_pitch, bytes);
+		src = planes[i] + top * src_pitch + crop->left / div;
+		if (bytes == src_pitch && bytes == dst_pitch) {
+			memcpy(dst, src, rows * bytes);
+		} else {
+			for (row = 0; row < rows; row++) {
+				u8 *line = dst + row * dst_pitch;
+
+				memcpy(line, src + row * src_pitch, bytes);
+				memset(line + bytes, 0, dst_pitch - bytes);
+			}
+		}
+		memset(dst + rows * dst_pitch, 0, (dst_rows - rows) * dst_pitch);
 		dst += dst_pitch * dst_rows;
 	}
 	dma_sync_single_for_device(ctx->dev->dev, frame->buf.paddr,

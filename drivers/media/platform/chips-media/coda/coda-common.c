@@ -1122,6 +1122,11 @@ static int coda_g_selection(struct file *file, void *fh,
 	}
 
 	s->r = *rsel;
+	/* CODA980 copies the visible picture to the capture buffer origin. */
+	if (ctx->dev->devtype->sg2002_coda980 && ctx->inst_type == CODA_INST_DECODER) {
+		s->r.left = 0;
+		s->r.top = 0;
+	}
 
 	return 0;
 }
