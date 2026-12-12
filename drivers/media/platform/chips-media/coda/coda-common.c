@@ -1853,21 +1853,30 @@ static int coda_queue_setup(struct vb2_queue *vq,
 		sizes[0] = size;
 	}
 
-	/*
-	 * Both CODA980 decoder queues use system memory. At 1080p two
-	 * full queues would consume 191 MiB on a 256 MiB board. Budget
-	 * 32 MiB per queue, including earlier CREATE_BUFS allocations.
-	 */
-	if (ctx->dev->devtype->sg2002_coda980 &&
-	    ctx->inst_type == CODA_INST_DECODER && vq->memory == VB2_MEMORY_MMAP) {
-		unsigned long available = SZ_32M;
+	if (vq->memory == VB2_MEMORY_MMAP &&
+	    (ctx->dev->devtype->sg2002_coda980 || ctx->dev->devtype->standalone_jpeg)) {
+		unsigned long available;
 		unsigned int i;
 
+		/*
+		 * The decoder copy path uses system memory. The other queues
+		 * share CMA with firmware and reference frames. Allow four
+		 * 1080p NV12 buffers per DMA queue on the 32 MiB pool.
+		 */
+		if (vq->mem_ops == &vb2_vmalloc_memops)
+			available = SZ_32M;
+		else
+			available = SZ_8M + SZ_4M;
+
+		/* CREATE_BUFS may have populated only some of the slots. */
 		for (i = 0; i < vq->max_num_buffers; i++) {
 			struct vb2_buffer *vb = vb2_get_buffer(vq, i);
 
-			if (vb)
-				available -= PAGE_ALIGN(vb2_plane_size(vb, 0));
+			if (!vb)
+				continue;
+			if (vb2_plane_size(vb, 0) >= available)
+				return -ENOMEM;
+			available -= PAGE_ALIGN(vb2_plane_size(vb, 0));
 		}
 		if (!size || size > available)
 			return -ENOMEM;
