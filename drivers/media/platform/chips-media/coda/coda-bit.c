@@ -2683,6 +2683,26 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 			 display_idx);
 	}
 
+	if (copy_frame && display_idx == -1 &&
+	    (ctx->bit_stream_param & CODA_BIT_STREAM_END_FLAG) &&
+	    coda_reorder_enable(ctx)) {
+		/*
+		 * There is no delayed rotator output on CODA980. With frame
+		 * reordering we only learn that the last picture was returned
+		 * on the following PIC_RUN. Complete the drain with an empty
+		 * capture buffer.
+		 */
+		dst_buf = v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
+		dst_buf->sequence = ctx->osequence++;
+		dst_buf->field = V4L2_FIELD_NONE;
+		dst_buf->flags &= ~(V4L2_BUF_FLAG_KEYFRAME | V4L2_BUF_FLAG_PFRAME |
+				    V4L2_BUF_FLAG_BFRAME);
+		dst_buf->flags |= V4L2_BUF_FLAG_LAST;
+		vb2_set_plane_payload(&dst_buf->vb2_buf, 0, 0);
+		coda_m2m_buf_done(ctx, dst_buf, VB2_BUF_STATE_DONE);
+		return;
+	}
+
 	if (copy_frame)
 		ctx->display_idx = display_idx;
 
