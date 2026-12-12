@@ -816,6 +816,7 @@ struct vpu_instance {
 
 	enum wave_std std;
 	s32 id;
+	unsigned int sram_users;
 	union {
 		struct enc_info enc_info;
 		struct dec_info dec_info;

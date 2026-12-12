@@ -46,9 +46,22 @@ void wave4_cleanup_instance(struct vpu_instance *inst, struct file *filp)
 		v4l2_fh_exit(&inst->v4l2_fh);
 	}
 	kfifo_free(&inst->irq_status);
-	ida_free(&inst->dev->inst_ida, inst->id);
+	if (inst->id >= 0)
+		ida_free(&inst->dev->inst_ida, inst->id);
 	kfree(inst->codec_info);
 	kfree(inst);
+}
+
+void wave4_detach_instance(struct vpu_instance *inst)
+{
+	unsigned long flags;
+
+	/* Synchronize with both the hard IRQ and the threaded handler. */
+	mutex_lock(&inst->dev->irq_lock);
+	spin_lock_irqsave(&inst->dev->irq_spinlock, flags);
+	list_del_init(&inst->list);
+	spin_unlock_irqrestore(&inst->dev->irq_spinlock, flags);
+	mutex_unlock(&inst->dev->irq_lock);
 }
 
 int wave4_vpu_release_device(struct file *filp,
@@ -57,27 +70,9 @@ int wave4_vpu_release_device(struct file *filp,
 {
 	struct vpu_instance *inst = file_to_vpu_inst(filp);
 	int ret = 0;
-	unsigned long flags;
 
 	v4l2_m2m_ctx_release(inst->v4l2_fh.m2m_ctx);
-	/*
-	 * To prevent Null reference exception, the existing irq handler were
-	 * separated to two modules.
-	 * One is to queue interrupt reason into the irq handler,
-	 * the other is irq_thread to call the wave4_vpu_dec_finish_decode
-	 * to get decoded frame.
-	 * The list of instances should be protected between all flow of the
-	 * decoding process, but to protect the list in the irq_handler, spin lock
-	 * should be used, and mutex should be used in the irq_thread because spin lock
-	 * is not able to be used because mutex is already being used
-	 * in the wave4_vpu_dec_finish_decode.
-	 * So the spin lock and mutex were used to protect the list in the release function.
-	 */
-	mutex_lock(&inst->dev->irq_lock);
-	spin_lock_irqsave(&inst->dev->irq_spinlock, flags);
-	list_del_init(&inst->list);
-	spin_unlock_irqrestore(&inst->dev->irq_spinlock, flags);
-	mutex_unlock(&inst->dev->irq_lock);
+	wave4_detach_instance(inst);
 	if (inst->state != VPU_INST_STATE_NONE) {
 		u32 fail_res;
 

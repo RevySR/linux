@@ -5,8 +5,8 @@
  * Copyright (C) 2021-2023 CHIPS&MEDIA INC
  */
 
-#include <linux/mux/consumer.h>
 #include <linux/pm_runtime.h>
+#include <linux/mux/consumer.h>
 #include "wave4-helper.h"
 
 #define VPU_ENC_DEV_NAME "C&M Wave4 VPU encoder"
@@ -1823,6 +1823,102 @@ free_buffers:
 	return ret;
 }
 
+static int wave4_vpu_activate_enc(struct vpu_instance *inst)
+{
+	struct vpu_device *dev = inst->dev;
+
+	inst->id = ida_alloc_max(&dev->inst_ida, MAX_NUM_INSTANCE - 1, GFP_KERNEL);
+	if (inst->id < 0)
+		return inst->id;
+
+	wave4_vdi_allocate_sram(dev);
+	mutex_lock(&dev->irq_lock);
+	spin_lock_irq(&dev->irq_spinlock);
+	list_add_tail(&inst->list, &dev->instances);
+	spin_unlock_irq(&dev->irq_spinlock);
+	mutex_unlock(&dev->irq_lock);
+	return 0;
+}
+
+static int wave4_vpu_enc_prepare_streaming(struct vb2_queue *q)
+{
+	struct vpu_instance *inst = vb2_get_drv_priv(q);
+	struct vpu_device *dev = inst->dev;
+	int ret;
+
+	if (!dev->sram_mux)
+		return 0;
+
+	if (inst->sram_users) {
+		inst->sram_users++;
+		return 0;
+	}
+
+	ret = mux_state_try_select(dev->sram_mux);
+	if (ret)
+		return ret;
+
+	ret = pm_runtime_resume_and_get(dev->dev);
+	if (ret < 0)
+		goto deselect;
+
+	/* Only the active encoder should receive picture interrupts. */
+	ret = wave4_vpu_activate_enc(inst);
+	if (ret) {
+		pm_runtime_put_sync_suspend(dev->dev);
+		goto deselect;
+	}
+
+	inst->sram_users = 1;
+	return 0;
+
+deselect:
+	mux_state_deselect(dev->sram_mux);
+	return ret;
+}
+
+static void wave4_vpu_enc_put_sram(struct vpu_instance *inst)
+{
+	struct vpu_device *dev = inst->dev;
+
+	ida_free(&dev->inst_ida, inst->id);
+	inst->id = -1;
+	pm_runtime_put_sync_suspend(dev->dev);
+	mux_state_deselect(dev->sram_mux);
+}
+
+static void wave4_vpu_enc_unprepare_streaming(struct vb2_queue *q)
+{
+	struct vpu_instance *inst = vb2_get_drv_priv(q);
+	struct vpu_device *dev = inst->dev;
+	u32 fail_res;
+	int i, ret;
+
+	if (!dev->sram_mux || --inst->sram_users)
+		return;
+
+	wave4_detach_instance(inst);
+	if (inst->state != VPU_INST_STATE_NONE) {
+		ret = wave4_vpu_enc_close(inst, &fail_res);
+		if (ret) {
+			/* Keep SRAM until release can retry the firmware command. */
+			dev_err(dev->dev, "failed to close encoder: %d (%#x)\n",
+				ret, fail_res);
+			return;
+		}
+		inst->state = VPU_INST_STATE_NONE;
+	}
+
+	for (i = 0; i < inst->fbc_buf_count; i++)
+		wave4_vpu_dec_reset_framebuffer(inst, i);
+	inst->fbc_buf_count = 0;
+	wave4_vdi_free_dma_memory(dev, &inst->bitstream_vbuf);
+	memset(&inst->codec_info->enc_info, 0, sizeof(inst->codec_info->enc_info));
+	kfifo_reset(&inst->irq_status);
+	reinit_completion(&inst->irq_done);
+	wave4_vpu_enc_put_sram(inst);
+}
+
 static int wave4_vpu_enc_start_streaming(struct vb2_queue *q, unsigned int count)
 {
 	struct vpu_instance *inst = vb2_get_drv_priv(q);
@@ -2029,6 +2125,8 @@ static const struct vb2_ops wave4_vpu_enc_vb2_ops = {
 	.queue_setup = wave4_vpu_enc_queue_setup,
 	.buf_prepare = wave4_vpu_enc_buf_prepare,
 	.buf_queue = wave4_vpu_enc_buf_queue,
+	.prepare_streaming = wave4_vpu_enc_prepare_streaming,
+	.unprepare_streaming = wave4_vpu_enc_unprepare_streaming,
 	.start_streaming = wave4_vpu_enc_start_streaming,
 	.stop_streaming = wave4_vpu_enc_stop_streaming,
 };
@@ -2156,7 +2254,7 @@ static const struct v4l2_m2m_ops wave4_vpu_enc_m2m_ops = {
 	.job_abort = wave4_vpu_enc_job_abort,
 };
 
-static int wave4_vpu_open_enc_context(struct file *filp)
+static int wave4_vpu_open_enc(struct file *filp)
 {
 	struct video_device *vdev = video_devdata(filp);
 	struct vpu_device *dev = video_drvdata(filp);
@@ -2170,6 +2268,7 @@ static int wave4_vpu_open_enc_context(struct file *filp)
 	v4l2_ctrl_hdl = &inst->v4l2_ctrl_hdl;
 
 	inst->dev = dev;
+	inst->id = -1;
 	inst->type = VPU_INST_TYPE_ENC;
 	inst->ops = &wave4_vpu_enc_inst_ops;
 
@@ -2360,68 +2459,30 @@ static int wave4_vpu_open_enc_context(struct file *filp)
 		goto cleanup_inst;
 	}
 
-	inst->id = ida_alloc(&inst->dev->inst_ida, GFP_KERNEL);
-	if (inst->id < 0) {
-		dev_warn(inst->dev->dev, "Allocating instance ID, fail: %d\n", inst->id);
-		ret = inst->id;
-		goto cleanup_inst;
-	}
+	if (dev->sram_mux)
+		return 0;
 
-	wave4_vdi_allocate_sram(inst->dev);
-
-	ret = mutex_lock_interruptible(&dev->irq_lock);
-	if (ret)
-		goto cleanup_inst;
-
-	spin_lock_irq(&dev->irq_spinlock);
-	list_add_tail(&inst->list, &dev->instances);
-	spin_unlock_irq(&dev->irq_spinlock);
-
-	mutex_unlock(&dev->irq_lock);
-
-	return 0;
+	ret = wave4_vpu_activate_enc(inst);
+	if (!ret)
+		return 0;
 
 cleanup_inst:
 	wave4_cleanup_instance(inst, filp);
 	return ret;
 }
 
-static int wave4_vpu_open_enc(struct file *filp)
+static int wave4_vpu_enc_close_on_release(struct vpu_instance *inst, u32 *fail_res)
 {
-	struct vpu_device *dev = video_drvdata(filp);
-	int ret;
+	int ret = wave4_vpu_enc_close(inst, fail_res);
 
-	if (!dev->sram_mux)
-		return wave4_vpu_open_enc_context(filp);
-
-	ret = mux_state_try_select(dev->sram_mux);
-	if (ret)
-		return ret;
-	ret = pm_runtime_resume_and_get(dev->dev);
-	if (ret < 0)
-		goto deselect;
-
-	ret = wave4_vpu_open_enc_context(filp);
-	if (!ret)
-		return 0;
-
-	pm_runtime_put_sync_suspend(dev->dev);
-deselect:
-	mux_state_deselect(dev->sram_mux);
+	if (inst->dev->sram_mux)
+		wave4_vpu_enc_put_sram(inst);
 	return ret;
 }
 
 static int wave4_vpu_enc_release(struct file *filp)
 {
-	struct vpu_device *dev = video_drvdata(filp);
-	int ret;
-
-	ret = wave4_vpu_release_device(filp, wave4_vpu_enc_close, "encoder");
-	if (dev->sram_mux) {
-		pm_runtime_put_sync_suspend(dev->dev);
-		mux_state_deselect(dev->sram_mux);
-	}
-	return ret;
+	return wave4_vpu_release_device(filp, wave4_vpu_enc_close_on_release, "encoder");
 }
 
 static const struct v4l2_file_operations wave4_vpu_enc_fops = {
