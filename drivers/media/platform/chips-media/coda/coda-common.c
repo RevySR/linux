@@ -2050,8 +2050,11 @@ static void coda_buf_queue(struct vb2_buffer *vb)
 int coda_alloc_aux_buf(struct coda_dev *dev, struct coda_aux_buf *buf,
 		       size_t size, const char *name, struct dentry *parent)
 {
-	buf->vaddr = dma_alloc_coherent(dev->dev, size, &buf->paddr,
-					GFP_KERNEL);
+	if (buf->noncoherent)
+		buf->vaddr = dma_alloc_noncoherent(dev->dev, size, &buf->paddr,
+						   DMA_FROM_DEVICE, GFP_KERNEL);
+	else
+		buf->vaddr = dma_alloc_coherent(dev->dev, size, &buf->paddr, GFP_KERNEL);
 	if (!buf->vaddr) {
 		v4l2_err(&dev->v4l2_dev,
 			 "Failed to allocate %s buffer of size %zu\n",
@@ -2060,6 +2063,8 @@ int coda_alloc_aux_buf(struct coda_dev *dev, struct coda_aux_buf *buf,
 	}
 
 	buf->size = size;
+	if (buf->noncoherent)
+		dma_sync_single_for_device(dev->dev, buf->paddr, size, DMA_FROM_DEVICE);
 
 	if (name && parent) {
 		buf->blob.data = buf->vaddr;
@@ -2075,7 +2080,11 @@ void coda_free_aux_buf(struct coda_dev *dev,
 		       struct coda_aux_buf *buf)
 {
 	if (buf->vaddr) {
-		dma_free_coherent(dev->dev, buf->size, buf->vaddr, buf->paddr);
+		if (buf->noncoherent)
+			dma_free_noncoherent(dev->dev, buf->size, buf->vaddr,
+					     buf->paddr, DMA_FROM_DEVICE);
+		else
+			dma_free_coherent(dev->dev, buf->size, buf->vaddr, buf->paddr);
 		buf->vaddr = NULL;
 		buf->size = 0;
 		debugfs_remove(buf->dentry);
@@ -2756,9 +2765,13 @@ int coda_decoder_queue_init(void *priv, struct vb2_queue *src_vq,
 
 	dst_vq->type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 	dst_vq->io_modes = VB2_DMABUF | VB2_MMAP;
-	if (!ctx->dev->devtype->sg2002_coda980)
+	if (ctx->dev->devtype->sg2002_coda980) {
+		/* Only the CPU accesses CAPTURE on the linear copy path. */
+		dst_vq->mem_ops = &vb2_vmalloc_memops;
+	} else {
 		dst_vq->dma_attrs = DMA_ATTR_NO_KERNEL_MAPPING;
-	dst_vq->mem_ops = &vb2_dma_contig_memops;
+		dst_vq->mem_ops = &vb2_dma_contig_memops;
+	}
 
 	return coda_queue_init(priv, dst_vq);
 }

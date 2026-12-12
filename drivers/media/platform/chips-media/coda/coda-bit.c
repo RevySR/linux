@@ -524,6 +524,7 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 
 	/* Allocate frame buffers */
 	for (i = 0; i < ctx->num_internal_frames; i++) {
+		struct coda_aux_buf *buf = &ctx->internal_frames[i].buf;
 		size_t size = ycbcr_size;
 		char *name;
 
@@ -537,8 +538,9 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 			coda_free_framebuffers(ctx);
 			return -ENOMEM;
 		}
-		ret = coda_alloc_context_buf(ctx, &ctx->internal_frames[i].buf,
-					     size, name);
+		buf->noncoherent = dev->devtype->sg2002_coda980 &&
+				   ctx->inst_type == CODA_INST_DECODER;
+		ret = coda_alloc_context_buf(ctx, buf, size, name);
 		kfree(name);
 		if (ret < 0) {
 			coda_free_framebuffers(ctx);
@@ -2447,6 +2449,8 @@ static int coda980_copy_frame(struct coda_ctx *ctx,
 	if (format->fourcc == V4L2_PIX_FMT_YVU420)
 		swap(planes[1], planes[2]);
 
+	dma_sync_single_for_cpu(ctx->dev->dev, frame->buf.paddr,
+				stride * height * 3 / 2, DMA_FROM_DEVICE);
 	for (i = 0; i < count; i++) {
 		unsigned int div = i && count == 3 ? 2 : 1;
 		unsigned int src_pitch = stride / div;
@@ -2463,6 +2467,8 @@ static int coda980_copy_frame(struct coda_ctx *ctx,
 			       planes[i] + row * src_pitch, bytes);
 		dst += dst_pitch * dst_rows;
 	}
+	dma_sync_single_for_device(ctx->dev->dev, frame->buf.paddr,
+				   stride * height * 3 / 2, DMA_FROM_DEVICE);
 
 	return dmabuf ? dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE) : 0;
 }

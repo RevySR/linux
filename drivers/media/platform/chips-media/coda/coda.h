@@ -74,6 +74,7 @@ struct coda_aux_buf {
 	void			*vaddr;
 	dma_addr_t		paddr;
 	u32			size;
+	bool			noncoherent;
 	struct debugfs_blob_wrapper blob;
 	struct dentry		*dentry;
 };
