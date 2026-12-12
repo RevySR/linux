@@ -278,6 +278,8 @@ struct coda_ctx {
 	unsigned int			first_frame_sequence;
 	struct coda_aux_buf		workbuf;
 	int				num_internal_frames;
+	unsigned int			frame_stride;
+	unsigned int			frame_height;
 	int				idx;
 	int				reg_idx;
 	struct coda_iram_info		iram_info;

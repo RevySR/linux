@@ -493,18 +493,21 @@ static int coda_alloc_framebuffers(struct coda_ctx *ctx,
 	int ret;
 	int i;
 
-	if (ctx->codec->src_fourcc == V4L2_PIX_FMT_H264 ||
+	if (dev->devtype->sg2002_coda980) {
+		if (ctx->inst_type == CODA_INST_ENCODER)
+			ysize = ALIGN(q_data->rect.width, 32) *
+				ALIGN(q_data->rect.height, 32);
+		else
+			ysize = ctx->frame_stride * ctx->frame_height;
+	} else if (ctx->codec->src_fourcc == V4L2_PIX_FMT_H264 ||
 	    ctx->codec->dst_fourcc == V4L2_PIX_FMT_H264 ||
 	    ctx->codec->src_fourcc == V4L2_PIX_FMT_MPEG4 ||
-	    ctx->codec->dst_fourcc == V4L2_PIX_FMT_MPEG4)
+	    ctx->codec->dst_fourcc == V4L2_PIX_FMT_MPEG4) {
 		ysize = round_up(q_data->rect.width, 16) *
 			round_up(q_data->rect.height, 16);
-	else
+	} else {
 		ysize = round_up(q_data->rect.width, 8) * q_data->rect.height;
-
-	if (dev->devtype->sg2002_coda980)
-		ysize = ALIGN(q_data->rect.width, 32) *
-			ALIGN(q_data->rect.height, 32);
+	}
 
 	if (ctx->tiled_map_type == GDI_TILED_FRAME_MB_RASTER_MAP)
 		ycbcr_size = round_up(ysize, 4096) + ysize / 2;
@@ -846,7 +849,9 @@ static void coda_setup_iram(struct coda_ctx *ctx)
 	memset(iram_info, 0, sizeof(*iram_info));
 	if (dev->devtype->sg2002_coda980) {
 		/* SDK CV181x (1821A) CODA980 SRAM layout for progressive AVC. */
-		unsigned int mb = DIV_ROUND_UP(ctx->q_data[V4L2_M2M_DST].rect.width, 32) * 2;
+		unsigned int width = ctx->inst_type == CODA_INST_DECODER ?
+				     ctx->frame_stride : ctx->q_data[V4L2_M2M_DST].rect.width;
+		unsigned int mb = DIV_ROUND_UP(width, 32) * 2;
 		u32 end = 0xe400;
 
 		iram_info->buf_bit_use = end -= mb * 144;
@@ -1940,6 +1945,24 @@ static void coda_decoder_drop_used_metas(struct coda_ctx *ctx)
 	spin_unlock(&ctx->buffer_meta_lock);
 }
 
+static void coda_set_crop(struct v4l2_rect *rect, u32 width, u32 height,
+			  u32 left_right, u32 top_bottom, unsigned int bits)
+{
+	u32 mask = BIT(bits) - 1;
+	u32 left = (left_right >> bits) & mask;
+	u32 right = left_right & mask;
+	u32 top = (top_bottom >> bits) & mask;
+	u32 bottom = top_bottom & mask;
+
+	if (left + right >= width || top + bottom >= height)
+		return;
+
+	rect->left = left;
+	rect->top = top;
+	rect->width = width - left - right;
+	rect->height = height - top - bottom;
+}
+
 static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 {
 	struct coda_q_data *q_data_src, *q_data_dst;
@@ -2027,7 +2050,6 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 		return ret;
 	}
 	ctx->sequence_offset = ~0U;
-	ctx->initialized = 1;
 	ctx->first_frame_sequence = 0;
 
 	/*
@@ -2055,7 +2077,8 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 		height = val & CODA7_PICHEIGHT_MASK;
 	}
 
-	if (width > q_data_dst->bytesperline || height > q_data_dst->height) {
+	if (!width || !height || width > q_data_dst->bytesperline ||
+	    height > q_data_dst->height) {
 		v4l2_err(&dev->v4l2_dev, "stream is %dx%d, not %dx%d\n",
 			 width, height, q_data_dst->bytesperline,
 			 q_data_dst->height);
@@ -2064,6 +2087,10 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 
 	width = round_up(width, 16);
 	height = round_up(height, 16);
+
+	/* A picture crop must not move the chroma planes in the DPB. */
+	ctx->frame_stride = ALIGN(width, 32);
+	ctx->frame_height = ALIGN(height, 32);
 
 	coda_dbg(1, ctx, "start decoding: %dx%d\n", width, height);
 
@@ -2091,12 +2118,8 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 		left_right = coda_read(dev, CODA_RET_DEC_SEQ_CROP_LEFT_RIGHT);
 		top_bottom = coda_read(dev, CODA_RET_DEC_SEQ_CROP_TOP_BOTTOM);
 
-		q_data_dst->rect.left = (left_right >> 10) & 0x3ff;
-		q_data_dst->rect.top = (top_bottom >> 10) & 0x3ff;
-		q_data_dst->rect.width = width - q_data_dst->rect.left -
-					 (left_right & 0x3ff);
-		q_data_dst->rect.height = height - q_data_dst->rect.top -
-					  (top_bottom & 0x3ff);
+		coda_set_crop(&q_data_dst->rect, width, height, left_right, top_bottom,
+			      dev->devtype->sg2002_coda980 ? 16 : 10);
 	}
 
 	if (dev->devtype->product != CODA_DX6) {
@@ -2110,6 +2133,7 @@ static int __coda_decoder_seq_init(struct coda_ctx *ctx)
 			coda_update_profile_level_ctrls(ctx, profile, level);
 	}
 
+	ctx->initialized = 1;
 	return 0;
 }
 
@@ -2165,8 +2189,8 @@ static int __coda_start_decoding(struct coda_ctx *ctx)
 
 	/* Tell the decoder how many frame buffers we allocated. */
 	coda_write(dev, ctx->num_internal_frames, CODA_CMD_SET_FRAME_BUF_NUM);
-	coda_write(dev, ALIGN(q_data_dst->rect.width,
-			     dev->devtype->sg2002_coda980 ? 32 : 16),
+	coda_write(dev, dev->devtype->sg2002_coda980 ? ctx->frame_stride :
+		   ALIGN(q_data_dst->rect.width, 16),
 		   CODA_CMD_SET_FRAME_BUF_STRIDE);
 
 	if (dev->devtype->product != CODA_DX6) {
@@ -2317,12 +2341,6 @@ static int coda_prepare_decode(struct coda_ctx *ctx)
 		}
 		coda_write_base(ctx, q_data_dst, dst_buf, reg_addr);
 		coda_write(dev, q_data_dst->bytesperline, reg_stride);
-		if (dev->devtype->sg2002_coda980) {
-			/* Progressive linear output has no bottom-field planes. */
-			coda_write(dev, 0, CODA980_CMD_DEC_PIC_ROT_BOTTOM_Y);
-			coda_write(dev, 0, CODA980_CMD_DEC_PIC_ROT_BOTTOM_CB);
-			coda_write(dev, 0, CODA980_CMD_DEC_PIC_ROT_BOTTOM_CR);
-		}
 
 		rot_mode = CODA_ROT_MIR_ENABLE | ctx->params.rot_mode;
 	}
@@ -2396,13 +2414,14 @@ static int coda_prepare_decode(struct coda_ctx *ctx)
 	return 0;
 }
 
-static int coda980_copy_frame(struct coda_q_data *format,
+static int coda980_copy_frame(struct coda_ctx *ctx,
 			      struct coda_internal_frame *frame,
 			      struct vb2_buffer *vb)
 {
+	struct coda_q_data *format = get_q_data(ctx, V4L2_BUF_TYPE_VIDEO_CAPTURE);
 	struct dma_buf *dmabuf = vb->planes[0].dbuf;
-	unsigned int stride = ALIGN(format->rect.width, 32);
-	unsigned int height = ALIGN(format->rect.height, 32);
+	unsigned int stride = ctx->frame_stride;
+	unsigned int height = ctx->frame_height;
 	unsigned int dst_stride = format->bytesperline;
 	unsigned int dst_height = format->height;
 	const u8 *src = frame->buf.vaddr;
@@ -2415,6 +2434,9 @@ static int coda980_copy_frame(struct coda_q_data *format,
 
 	if (!dst)
 		return -EFAULT;
+	if (stride * height * 3 / 2 > frame->buf.size ||
+	    dst_stride * dst_height * 3 / 2 > vb2_plane_size(vb, 0))
+		return -EINVAL;
 
 	if (dmabuf) {
 		ret = dma_buf_begin_cpu_access(dmabuf, DMA_TO_DEVICE);
@@ -2515,20 +2537,7 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 		left_right = coda_read(dev, CODA_RET_DEC_PIC_CROP_LEFT_RIGHT);
 		top_bottom = coda_read(dev, CODA_RET_DEC_PIC_CROP_TOP_BOTTOM);
 
-		if (left_right == 0xffffffff && top_bottom == 0xffffffff) {
-			/* Keep current crop information */
-		} else {
-			struct v4l2_rect *rect = &q_data_dst->rect;
-
-			rect->left = left_right >> 16 & 0xffff;
-			rect->top = top_bottom >> 16 & 0xffff;
-			rect->width = width - rect->left -
-				      (left_right & 0xffff);
-			rect->height = height - rect->top -
-				       (top_bottom & 0xffff);
-		}
-	} else {
-		/* no cropping */
+		coda_set_crop(&q_data_dst->rect, width, height, left_right, top_bottom, 16);
 	}
 
 	err_mb = coda_read(dev, CODA_RET_DEC_PIC_ERR_MB);
@@ -2669,7 +2678,7 @@ static void coda_finish_decode(struct coda_ctx *ctx)
 
 		dst_buf = v4l2_m2m_dst_buf_remove(ctx->fh.m2m_ctx);
 		if (copy_frame) {
-			err_vdoa = coda980_copy_frame(q_data_dst, ready_frame,
+			err_vdoa = coda980_copy_frame(ctx, ready_frame,
 						    &dst_buf->vb2_buf);
 			ctx->frm_dis_flg &= ~BIT(display_idx);
 			coda_write(dev, ctx->frm_dis_flg,

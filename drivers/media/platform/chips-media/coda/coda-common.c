@@ -938,6 +938,10 @@ static int coda_s_fmt_vid_cap(struct file *file, void *priv,
 	r.width = q_data_src->width >> hscale;
 	r.height = q_data_src->height >> vscale;
 
+	if (ctx->dev->devtype->sg2002_coda980 &&
+	    ctx->inst_type == CODA_INST_DECODER && ctx->initialized)
+		r = get_q_data(ctx, V4L2_BUF_TYPE_VIDEO_CAPTURE)->rect;
+
 	ret = coda_s_fmt(ctx, f, &r);
 	if (ret)
 		return ret;
@@ -1729,10 +1733,9 @@ static int coda_job_ready(void *m2m_priv)
 			return 0;
 		}
 
-		meta = list_first_entry(&ctx->buffer_meta_list,
-					struct coda_buffer_meta, list);
-		if (!coda_bitstream_can_fetch_past(ctx, meta->end) &&
-		    !stream_end) {
+		meta = list_first_entry_or_null(&ctx->buffer_meta_list,
+						struct coda_buffer_meta, list);
+		if (!stream_end && meta && !coda_bitstream_can_fetch_past(ctx, meta->end)) {
 			coda_dbg(1, ctx,
 				 "not ready: not enough bitstream data to read past %u (%u)\n",
 				 meta->end, ctx->bitstream_fifo.kfifo.in);
